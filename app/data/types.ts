@@ -2,6 +2,8 @@ export interface MarketIndex {
   name: string;
   value: string;
   change: number;
+  status: string;
+  updatedAt: string;
 }
 
 export interface Stock {
@@ -11,12 +13,15 @@ export interface Stock {
   price: number;
   change: number;
   turnover: number;
+  volume: number;
   strength: number;
   theme: string;
   isLeader?: boolean;
   signal?: "new" | "watch" | "strong";
   summary: string;
   history: string[];
+  updatedAt: string;
+  sourceUrl: string;
 }
 
 export interface ThemeGroup {
@@ -24,6 +29,8 @@ export interface ThemeGroup {
   name: string;
   score: number;
   change: number;
+  turnover: number;
+  advancers: number;
   insight: string;
   stocks: Stock[];
 }
@@ -48,6 +55,9 @@ export interface StrategyZone {
 
 export interface DashboardData {
   updatedAt: string;
+  source: string;
+  marketStatus: "OPEN" | "CLOSE" | "PREOPEN" | "UNKNOWN";
+  methodology: string;
   indices: MarketIndex[];
   themes: ThemeGroup[];
   calendar: CalendarEvent[];
