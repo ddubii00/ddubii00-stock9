@@ -60,12 +60,13 @@ button { color: inherit; }
 .data-error { display: flex; align-items: center; gap: 10px; margin: -18px 0 22px; padding: 10px 13px; border: 1px solid #f0c978; background: #fff8e7; color: #725213; font-size: 11px; border-radius: 5px; }
 .data-error strong { color: #a86f00; }
 .dashboard-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.theme-board-column { min-width: 0; display: grid; gap: 18px; }
 .theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .theme-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
 .theme-panel > header { display: flex; justify-content: space-between; align-items: center; padding: 17px 18px 12px; border-bottom: 1px solid #edf0f0; }
 .theme-panel > header > div:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .theme-panel h3 { margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.theme-rank { width: 29px; height: 29px; display: grid; place-items: center; background: var(--teal); color: #fff; border-radius: 50%; font-size: 10px; font-weight: 800; }
+.theme-rank { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; background: var(--teal); color: #fff; border-radius: 50%; font-size: 9px; font-weight: 800; }
 .theme-score { text-align: right; }
 .theme-score small { display: inline-block; margin-right: 5px; color: var(--muted); font-size: 8px; }
 .theme-score strong { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -78,6 +79,11 @@ button { color: inherit; }
 .stock-name > span:last-child, .stock-price, .stock-turnover { min-width: 0; }
 .stock-name strong, .stock-price strong, .stock-turnover strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .stock-name small, .stock-price .change, .stock-turnover small { display: block; margin-top: 3px; font-size: 9px; color: var(--muted); }
+.zone-badge { display: inline-block; margin-left: 6px; padding: 2px 4px; border-radius: 3px; background: var(--teal); color: #fff; font-size: 8px; font-style: normal; }
+.zone-badge.fzone { background: var(--pink); }
+.zone-badge.sfzone { background: var(--red); }
+.zone-badge.gold { background: var(--gold); color: #3e2b00; }
+.zone-badge.swing38 { background: var(--blue); }
 .stock-price .change.rise { color: var(--red); }
 .stock-price .change.fall { color: var(--blue); }
 .leader-mark { width: 18px; height: 18px; flex: 0 0 18px; display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #fff; font-size: 9px; font-weight: 900; }
@@ -86,6 +92,10 @@ button { color: inherit; }
 .strength { height: 7px; position: relative; background: #e8ecec; border-radius: 5px; }
 .strength span { display: block; height: 100%; background: var(--teal); border-radius: inherit; }
 .strength small { position: absolute; right: 0; top: -16px; font-size: 8px; color: var(--muted); }
+.load-more { min-height: 54px; border: 1px solid var(--line); background: #fff; display: flex; align-items: center; justify-content: center; gap: 12px; border-radius: 6px; cursor: pointer; }
+.load-more:hover { border-color: var(--teal); background: #f4faf9; }
+.load-more strong { font-size: 13px; }
+.load-more span { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .detail-panel { background: #15191a; color: white; border-radius: 7px; padding: 24px; position: sticky; top: 144px; overflow: hidden; }
 .detail-panel::after { content: ""; width: 130px; height: 5px; background: var(--teal); position: absolute; right: -20px; top: 0; }
 .detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
@@ -96,6 +106,10 @@ button { color: inherit; }
 .signal.strong { background: var(--pink); }
 .signal.new { background: var(--teal); }
 .signal.watch { background: #525b5d; }
+.signal.fzone { background: var(--pink); }
+.signal.sfzone { background: var(--red); }
+.signal.gold { background: var(--gold); color: #302000; }
+.signal.swing38 { background: var(--blue); }
 .price-block { display: flex; align-items: baseline; justify-content: space-between; padding: 24px 0 18px; border-bottom: 1px solid #343a3c; }
 .price-block > strong { font-size: 32px; font-variant-numeric: tabular-nums; }
 .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #343a3c; margin: 18px 0; }
@@ -135,7 +149,7 @@ button { color: inherit; }
 .importance i { width: 5px; height: 16px; background: #dfe3e3; }
 .importance i.on { background: var(--pink); }
 .zone-layout { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(520px, 1.4fr); gap: 70px; padding-top: 28px; }
-.zone-intro h2 { font-size: clamp(34px, 4vw, 58px); }
+.zone-intro h2 { font-size: clamp(32px, 3vw, 46px); }
 .zone-list { display: grid; gap: 12px; }
 .zone-card { min-height: 124px; display: grid; grid-template-columns: 48px 1fr auto; gap: 20px; align-items: center; background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--teal); padding: 20px 24px; border-radius: 6px; }
 .zone-card.pink { border-left-color: var(--pink); }
@@ -146,6 +160,10 @@ button { color: inherit; }
 .zone-card.pink strong { color: var(--pink); }
 .zone-card.gold strong { color: #a86f00; }
 .zone-card p { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 8px 0 0; }
+.zone-candidates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.zone-candidates > span { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--line); background: #f7f8f7; border-radius: 3px; font-size: 9px; }
+.zone-candidates .change { font-size: 9px; }
+.zone-candidates .no-signal { color: var(--muted); }
 .holding { background: #edf0ef; padding: 7px 9px; font-size: 9px; border-radius: 3px; white-space: nowrap; }
 .market-layout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
 .market-chart, .leaderboard { background: white; border: 1px solid var(--line); padding: 26px; border-radius: 7px; }

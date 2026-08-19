@@ -22,10 +22,16 @@ export interface Stock {
   history: string[];
   updatedAt: string;
   sourceUrl: string;
+  zone?: {
+    id: "fzone" | "sfzone" | "gold" | "swing38";
+    label: "F존" | "SF존" | "골드존" | "38스윙";
+    rationale: string;
+  };
 }
 
 export interface ThemeGroup {
   id: string;
+  rank: number;
   name: string;
   score: number;
   change: number;
@@ -56,6 +62,7 @@ export interface StrategyZone {
 export interface DashboardData {
   updatedAt: string;
   source: string;
+  themeCount: number;
   marketStatus: "OPEN" | "CLOSE" | "PREOPEN" | "UNKNOWN";
   methodology: string;
   indices: MarketIndex[];
