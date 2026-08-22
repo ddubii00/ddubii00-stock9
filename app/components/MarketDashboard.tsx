@@ -2,12 +2,14 @@
 /* eslint-disable jsx-a11y/label-has-associated-control */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { DashboardData, LeaderData, LeadingStock, Stock, StockChartPoint, StockDetailData, ThemeDetailData, ThemeGroup } from "../data/types";
+import type { DashboardData, LeaderData, LeadingStock, MinuteChartData, Stock, StockChartPoint, StockDetailData, ThemeDetailData, ThemeGroup } from "../data/types";
 import { createMarketDataProvider } from "../services/market-data";
 
 type View = "center" | "leaders" | "calendar" | "zones" | "market";
 type DetailTab = "info" | "chart" | "orderbook" | "memo";
 type ThemeSort = "change" | "turnover";
+type ChartMode = "day" | "minute";
+type MinuteInterval = MinuteChartData["interval"];
 
 const formatter = new Intl.NumberFormat("ko-KR");
 const marketData = createMarketDataProvider();
@@ -108,6 +110,29 @@ function calculateMacd(points: StockChartPoint[]) {
   return { macd, signal, histogram: macd.map((value, index) => value == null || signal[index] == null ? null : value - signal[index]!) };
 }
 
+function calculateIchimoku(points: StockChartPoint[]) {
+  const forward = 26;
+  const tenkan: (number | null)[] = Array(points.length).fill(null);
+  const kijun: (number | null)[] = Array(points.length).fill(null);
+  const chikou: (number | null)[] = Array(points.length).fill(null);
+  const spanA: (number | null)[] = Array(points.length).fill(null);
+  const spanB: (number | null)[] = Array(points.length).fill(null);
+  const midpoint = (index: number, period: number) => {
+    if (index < period - 1) return null;
+    const range = points.slice(index - period + 1, index + 1);
+    return (Math.max(...range.map((point) => point.high)) + Math.min(...range.map((point) => point.low))) / 2;
+  };
+  points.forEach((point, index) => {
+    tenkan[index] = midpoint(index, 9);
+    kijun[index] = midpoint(index, 26);
+    const shiftedIndex = index + forward;
+    if (shiftedIndex < points.length && tenkan[index] != null && kijun[index] != null) spanA[shiftedIndex] = (tenkan[index]! + kijun[index]!) / 2;
+    if (shiftedIndex < points.length) spanB[shiftedIndex] = midpoint(index, 52);
+    if (index - forward >= 0) chikou[index - forward] = point.close;
+  });
+  return { tenkan, kijun, chikou, spanA, spanB };
+}
+
 function nullableLinePath(values: (number | null)[], minimum: number, maximum: number, width: number, height: number, top: number): string {
   const range = maximum - minimum || 1;
   let drawing = false;
@@ -121,12 +146,13 @@ function nullableLinePath(values: (number | null)[], minimum: number, maximum: n
   }).join(" ");
 }
 
-function TechnicalChart({ points }: { points: StockChartPoint[] }) {
-  if (points.length < 30) return <div className="analysis-empty">기술 차트 데이터가 부족합니다.</div>;
+function TechnicalChart({ points, showIchimoku = false, mode = "day" }: { points: StockChartPoint[]; showIchimoku?: boolean; mode?: ChartMode }) {
+  if (points.length < 2) return <div className="analysis-empty">선택한 구간의 캔들 데이터가 부족합니다.</div>;
   const fullMa5 = movingAverage(points, 5);
   const fullMa20 = movingAverage(points, 20);
   const fullMa60 = movingAverage(points, 60);
   const fullMacd = calculateMacd(points);
+  const fullIchimoku = calculateIchimoku(points);
   const start = Math.max(0, points.length - 90);
   const data = points.slice(start);
   const ma5 = fullMa5.slice(start);
@@ -135,6 +161,11 @@ function TechnicalChart({ points }: { points: StockChartPoint[] }) {
   const macd = fullMacd.macd.slice(start);
   const signal = fullMacd.signal.slice(start);
   const histogram = fullMacd.histogram.slice(start);
+  const tenkan = fullIchimoku.tenkan.slice(start);
+  const kijun = fullIchimoku.kijun.slice(start);
+  const chikou = fullIchimoku.chikou.slice(start);
+  const spanA = fullIchimoku.spanA.slice(start);
+  const spanB = fullIchimoku.spanB.slice(start);
   const width = 960;
   const priceTop = 18;
   const priceHeight = 220;
@@ -142,20 +173,30 @@ function TechnicalChart({ points }: { points: StockChartPoint[] }) {
   const volumeHeight = 72;
   const macdTop = 360;
   const macdHeight = 92;
-  const minimum = Math.min(...data.map((point) => point.low));
-  const maximum = Math.max(...data.map((point) => point.high));
+  const ichimokuValues = showIchimoku ? [...tenkan, ...kijun, ...chikou, ...spanA, ...spanB].filter((value): value is number => value != null) : [];
+  const minimum = Math.min(...data.map((point) => point.low), ...ichimokuValues);
+  const maximum = Math.max(...data.map((point) => point.high), ...ichimokuValues);
   const volumeMax = Math.max(...data.map((point) => point.volume), 1);
   const macdValues = [...macd, ...signal, ...histogram].filter((value): value is number => value != null);
-  const macdMin = Math.min(...macdValues, 0);
-  const macdMax = Math.max(...macdValues, 0);
+  const macdMin = macdValues.length ? Math.min(...macdValues, 0) : -1;
+  const macdMax = macdValues.length ? Math.max(...macdValues, 0) : 1;
   const priceY = (value: number) => priceTop + (maximum - value) / (maximum - minimum || 1) * priceHeight;
   const macdY = (value: number) => macdTop + (macdMax - value) / (macdMax - macdMin || 1) * macdHeight;
   const step = width / data.length;
   return (
     <div className="technical-chart-wrap">
-      <div className="chart-legend"><span className="ma5-line">5일선</span><span className="ma20-line">20일선</span><span className="ma60-line">60일선</span></div>
-      <svg viewBox={`0 0 ${width} 490`} role="img" aria-label="최근 90거래일 캔들스틱, 이동평균선, 거래량과 MACD">
+      <div className="chart-legend"><span className="ma5-line">5{mode === "day" ? "일" : "봉"}선</span><span className="ma20-line">20{mode === "day" ? "일" : "봉"}선</span><span className="ma60-line">60{mode === "day" ? "일" : "봉"}선</span>{showIchimoku && <><span className="tenkan-line">전환선</span><span className="kijun-line">기준선</span><span className="cloud-line">구름대</span></>}</div>
+      <svg viewBox={`0 0 ${width} 490`} role="img" aria-label={`최근 ${data.length}${mode === "day" ? "거래일" : "개 분봉"} 캔들스틱, 이동평균선, 거래량과 MACD${showIchimoku ? ", 일목균형표" : ""}`}>
         {[0, 1, 2, 3].map((index) => <line key={index} x1="0" x2={width} y1={priceTop + priceHeight * index / 3} y2={priceTop + priceHeight * index / 3} className="chart-grid-line" />)}
+        {showIchimoku && spanA.map((value, index) => {
+          const nextA = spanA[index + 1];
+          const currentB = spanB[index];
+          const nextB = spanB[index + 1];
+          if (value == null || nextA == null || currentB == null || nextB == null) return null;
+          const x1 = index * step + step / 2;
+          const x2 = (index + 1) * step + step / 2;
+          return <polygon key={index} points={`${x1},${priceY(value)} ${x2},${priceY(nextA)} ${x2},${priceY(nextB)} ${x1},${priceY(currentB)}`} className={value >= currentB ? "ichimoku-positive-cloud" : "ichimoku-negative-cloud"} />;
+        })}
         {data.map((point, index) => {
           const x = index * step + step / 2;
           const rising = point.close >= point.open;
@@ -164,11 +205,12 @@ function TechnicalChart({ points }: { points: StockChartPoint[] }) {
         <path d={nullableLinePath(ma5, minimum, maximum, width, priceHeight, priceTop)} className="ma5-path" />
         <path d={nullableLinePath(ma20, minimum, maximum, width, priceHeight, priceTop)} className="ma20-path" />
         <path d={nullableLinePath(ma60, minimum, maximum, width, priceHeight, priceTop)} className="ma60-path" />
+        {showIchimoku && <><path d={nullableLinePath(tenkan, minimum, maximum, width, priceHeight, priceTop)} className="tenkan-path" /><path d={nullableLinePath(kijun, minimum, maximum, width, priceHeight, priceTop)} className="kijun-path" /><path d={nullableLinePath(chikou, minimum, maximum, width, priceHeight, priceTop)} className="chikou-path" /><path d={nullableLinePath(spanA, minimum, maximum, width, priceHeight, priceTop)} className="span-a-path" /><path d={nullableLinePath(spanB, minimum, maximum, width, priceHeight, priceTop)} className="span-b-path" /></>}
         <line x1="0" x2={width} y1={macdY(0)} y2={macdY(0)} className="macd-zero" />
         {histogram.map((value, index) => value == null ? null : <rect key={index} x={index * step + step * .17} width={Math.max(2, step * .66)} y={Math.min(macdY(value), macdY(0))} height={Math.max(1, Math.abs(macdY(value) - macdY(0)))} className={value >= 0 ? "macd-positive" : "macd-negative"} />)}
         <path d={nullableLinePath(macd, macdMin, macdMax, width, macdHeight, macdTop)} className="macd-path" />
         <path d={nullableLinePath(signal, macdMin, macdMax, width, macdHeight, macdTop)} className="signal-path" />
-        <text x="0" y="251" className="chart-section-label">가격 · 이동평균</text><text x="0" y="348" className="chart-section-label">거래량</text><text x="0" y="478" className="chart-section-label">MACD (12, 26, 9)</text>
+        <text x="0" y="251" className="chart-section-label">가격 · 이동평균{showIchimoku ? " · 일목균형표" : ""}</text><text x="0" y="348" className="chart-section-label">거래량</text><text x="0" y="478" className="chart-section-label">MACD (12, 26, 9)</text>
         <text x={width} y="478" textAnchor="end" className="chart-date-label">{data.at(-1)?.date}</text>
       </svg>
     </div>
@@ -279,6 +321,11 @@ function ThemeDialog({ theme, selected, onClose, onSelect }: { theme: ThemeGroup
 function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => void }) {
   const [detail, setDetail] = useState<StockDetailData | null>(null);
   const [error, setError] = useState("");
+  const [chartMode, setChartMode] = useState<ChartMode>("day");
+  const [minuteInterval, setMinuteInterval] = useState<MinuteInterval>(5);
+  const [minuteData, setMinuteData] = useState<MinuteChartData | null>(null);
+  const [minuteLoading, setMinuteLoading] = useState(false);
+  const [minuteError, setMinuteError] = useState("");
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -290,7 +337,27 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
     }).then(setDetail).catch((loadError: Error) => setError(loadError.message));
     return () => { document.body.style.overflow = originalOverflow; window.removeEventListener("keydown", closeOnEscape); };
   }, [onClose, stock.code]);
+  const refreshMinute = useCallback(async () => {
+    setMinuteLoading(true);
+    try {
+      const response = await fetch(`/api/market/stock?code=${stock.code}&interval=${minuteInterval}`, { cache: "no-store" });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "분봉 데이터를 불러오지 못했습니다.");
+      setMinuteData(await response.json() as MinuteChartData);
+      setMinuteError("");
+    } catch (loadError) {
+      setMinuteError(loadError instanceof Error ? loadError.message : "분봉 데이터를 불러오지 못했습니다.");
+    } finally {
+      setMinuteLoading(false);
+    }
+  }, [minuteInterval, stock.code]);
+  useEffect(() => {
+    if (chartMode !== "minute") return;
+    const initial = window.setTimeout(() => void refreshMinute(), 0);
+    const timer = window.setInterval(() => void refreshMinute(), 30_000);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, [chartMode, refreshMinute]);
   const periodLabels = { "1D": "당일", "1W": "1주일", "1M": "1개월", "3M": "3개월", "6M": "6개월", "12M": "12개월" };
+  const minuteIntervals: MinuteInterval[] = [1, 3, 5, 15, 30, 60];
   return (
     <div className="analysis-backdrop">
       <button className="dialog-dismiss" type="button" onClick={onClose} aria-label="종목 분석 닫기" />
@@ -307,7 +374,18 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
           </section>
           <section className="analysis-card"><div className="analysis-title"><div><span>RELATIVE PERFORMANCE</span><h3>누적 수익률 흐름 비교</h3></div><small>최근 1년 시작값 100 기준</small></div><RelativePerformanceChart detail={detail} /></section>
           <section className="analysis-card benchmark-card"><div><span>업종지수 벤치마크</span><strong>{detail.sectorBenchmark.name}{detail.sectorBenchmark.code ? ` (${detail.sectorBenchmark.code})` : ""}</strong></div><p>{detail.sectorName} 업종 평균 비교 기준으로 사용합니다. 출처: {detail.sectorBenchmark.source}</p></section>
-          <section className="analysis-card"><div className="analysis-title"><div><span>TECHNICAL</span><h3>캔들스틱, 거래량 및 MACD</h3></div><small>최근 90거래일 · 일봉</small></div><TechnicalChart points={detail.chart} /><p className="analysis-note">빨간색 양봉은 상승, 파란색 음봉은 하락입니다. 이동평균선과 MACD 계산은 stock1 저장소의 산식을 적용했습니다.</p></section>
+          <section className="analysis-card technical-card">
+            <div className="analysis-title"><div><span>TECHNICAL</span><h3>{chartMode === "day" ? "일봉 기술차트와 일목균형표" : `${minuteInterval}분봉 캔들차트`}</h3></div><small>{chartMode === "day" ? "최근 90거래일" : `${minuteData?.updatedAt || "실시간 조회 중"} · 30초 갱신`}</small></div>
+            <div className="technical-controls">
+              <div className="chart-mode-control" aria-label="차트 주기"><button type="button" className={chartMode === "day" ? "active" : ""} onClick={() => setChartMode("day")}>일봉</button><button type="button" className={chartMode === "minute" ? "active" : ""} onClick={() => { if (chartMode !== "minute") { setMinuteData(null); setChartMode("minute"); } }}>분봉</button></div>
+              {chartMode === "minute" && <div className="minute-interval-control" aria-label="분봉 간격">{minuteIntervals.map((interval) => <button type="button" key={interval} className={minuteInterval === interval ? "active" : ""} onClick={() => { if (minuteInterval !== interval) { setMinuteData(null); setMinuteInterval(interval); } }}>{interval}분</button>)}</div>}
+            </div>
+            {chartMode === "day" && <TechnicalChart points={detail.chart} showIchimoku mode="day" />}
+            {chartMode === "minute" && minuteData && <TechnicalChart points={minuteData.chart} mode="minute" />}
+            {chartMode === "minute" && minuteLoading && !minuteData && <div className="minute-chart-loading"><i />{minuteInterval}분봉을 불러오고 있습니다.</div>}
+            {chartMode === "minute" && minuteError && !minuteData && <div className="analysis-empty">{minuteError}</div>}
+            <p className="analysis-note">{chartMode === "day" ? "전환선(9), 기준선(26), 후행스팬, 선행스팬 1·2와 구름대를 기본 표시합니다. " : "선택한 분봉의 실제 시가·고가·저가·종가와 구간 거래량입니다. "}이동평균선과 MACD 계산은 stock1 저장소의 산식을 적용했습니다.</p>
+          </section>
           <div className="analysis-links"><a href={detail.sourceUrl} target="_blank" rel="noreferrer">네이버 종목 원문</a><a href={detail.analysisSourceUrl} target="_blank" rel="noreferrer">stock1 분석 원문</a></div>
         </div>}
       </section>

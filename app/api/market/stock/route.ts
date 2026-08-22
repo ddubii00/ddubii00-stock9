@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { StockChartPoint, StockDetailData } from "../../../data/types";
+import type { MinuteChartData, StockChartPoint, StockDetailData } from "../../../data/types";
 
 export const dynamic = "force-dynamic";
 
 const NAVER_MOBILE_URL = "https://m.stock.naver.com";
 const NAVER_STOCK_URL = "https://stock.naver.com";
 const STOCK1_URL = "https://ddubii00-stock1.vercel.app";
+const NAVER_CHART_URL = "https://api.stock.naver.com/chart";
+const MINUTE_INTERVALS = [1, 3, 5, 15, 30, 60] as const;
 const headers = {
   Accept: "application/json",
   "User-Agent": "Mozilla/5.0 (compatible; STOCK9/1.0; market-dashboard)",
@@ -28,6 +30,15 @@ interface NaverDayBar {
   highPrice: string;
   lowPrice: string;
   tradeVolume: string;
+}
+
+interface NaverMinuteBar {
+  localDateTime: string;
+  currentPrice: number;
+  openPrice: number;
+  highPrice: number;
+  lowPrice: number;
+  accumulatedTradingVolume: number;
 }
 
 interface Stock1Performance {
@@ -75,6 +86,11 @@ function dateLabel(value: string): string {
   return value.length === 8 ? `${value.slice(4, 6)}.${value.slice(6, 8)}` : value;
 }
 
+function minuteDateLabel(value: string): string {
+  if (value.length < 12) return value;
+  return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)} ${value.slice(8, 10)}:${value.slice(10, 12)}`;
+}
+
 async function requestJson<T>(url: string, timeout = 10_000): Promise<T> {
   const response = await fetch(url, { cache: "no-store", headers, signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error(`네이버 증권 응답 오류: ${response.status}`);
@@ -84,6 +100,39 @@ async function requestJson<T>(url: string, timeout = 10_000): Promise<T> {
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code")?.trim();
   if (!code || !/^\d{6}$/.test(code)) return NextResponse.json({ error: "올바른 종목 코드가 필요합니다." }, { status: 400 });
+
+  const intervalValue = Number(request.nextUrl.searchParams.get("interval"));
+  if (intervalValue) {
+    if (!MINUTE_INTERVALS.includes(intervalValue as typeof MINUTE_INTERVALS[number])) {
+      return NextResponse.json({ error: "분봉 간격은 1, 3, 5, 15, 30, 60분만 지원합니다." }, { status: 400 });
+    }
+    const interval = intervalValue as MinuteChartData["interval"];
+    const frame = interval === 1 ? "minute" : `minute${interval}`;
+    try {
+      const bars = await requestJson<NaverMinuteBar[]>(`${NAVER_CHART_URL}/domestic/item/${code}/${frame}`);
+      const chart = bars.map((bar) => ({
+        date: minuteDateLabel(bar.localDateTime),
+        close: bar.currentPrice,
+        open: bar.openPrice,
+        high: bar.highPrice,
+        low: bar.lowPrice,
+        volume: bar.accumulatedTradingVolume,
+      } satisfies StockChartPoint));
+      const payload: MinuteChartData = {
+        code,
+        interval,
+        chart,
+        updatedAt: chart.at(-1)?.date ?? "",
+        sourceUrl: `${NAVER_MOBILE_URL}/fchart/domestic/stock/${code}`,
+      };
+      return NextResponse.json(payload, {
+        headers: { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30" },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "분봉 데이터를 불러오지 못했습니다.";
+      return NextResponse.json({ error: message }, { status: 502 });
+    }
+  }
 
   try {
     const [basicResult, barsResult, performanceResult] = await Promise.allSettled([

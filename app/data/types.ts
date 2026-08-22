@@ -77,6 +77,14 @@ export interface StockDetailData {
   analysisSourceUrl: string;
 }
 
+export interface MinuteChartData {
+  code: string;
+  interval: 1 | 3 | 5 | 15 | 30 | 60;
+  chart: StockChartPoint[];
+  updatedAt: string;
+  sourceUrl: string;
+}
+
 export interface ThemeGroup {
   id: string;
   rank: number;
