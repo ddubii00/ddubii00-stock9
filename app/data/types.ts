@@ -46,12 +46,35 @@ export interface StockChartPoint {
 export interface StockDetailData {
   code: string;
   name: string;
+  market: string;
+  sectorName: string;
   marketCap: number;
   marketCapText: string;
   high52Week: number;
   low52Week: number;
   chart: StockChartPoint[];
+  benchmark: string;
+  sectorBenchmark: {
+    code: string;
+    name: string;
+    source: string;
+  };
+  performance: {
+    period: "1D" | "1W" | "1M" | "3M" | "6M" | "12M";
+    stockReturn: number;
+    marketReturn: number;
+    sectorReturn: number;
+    vsMarket: number;
+    vsSector: number;
+  }[];
+  relativeChart: {
+    dates: string[];
+    stock: number[];
+    market: number[];
+    sector: number[];
+  };
   sourceUrl: string;
+  analysisSourceUrl: string;
 }
 
 export interface ThemeGroup {

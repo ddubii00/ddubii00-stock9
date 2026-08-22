@@ -519,6 +519,7 @@ body { font-size: 15px; }
 .leader-stock-head > span, .leader-stock-row > span, .leader-stock-row > strong { padding: 0 12px; text-align: right; font-variant-numeric: tabular-nums; }
 .leader-stock-head > span:first-child, .leader-stock-head > span:nth-child(2), .leader-stock-row > span:first-child, .leader-stock-row > span:nth-child(2) { text-align: left; }
 .leader-stock-row { min-height: 66px; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 13px; }
+.leader-stock-row { width: 100%; border-top: 0; border-left: 0; border-right: 0; background: transparent; cursor: pointer; font-family: inherit; }
 .leader-stock-row:last-child { border-bottom: 0; }
 .leader-stock-row:hover { background: #f1f8f7; }
 .leader-rank { color: var(--teal-dark); font-size: 15px; font-weight: 900; }
@@ -555,4 +556,79 @@ html[data-theme="dark"] .horizontal-candle { background: linear-gradient(to righ
   .stock-row-top .change { font-size: 15px; }
   .stock-row-meta, .stock-row-meta > span:last-child { font-size: 13px; }
   .leaders-head h2, .market-summary-head h2 { font-size: 31px; }
+}
+
+/* Full stock analysis, based on the stock1 comparison and technical charts */
+.open-analysis-button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 15px 0 4px; padding: 11px 12px; border: 1px solid #3d6665; border-radius: 5px; background: #203130; color: #fff; text-align: left; cursor: pointer; }
+.open-analysis-button:hover { border-color: #55d7d3; background: #263b3a; }
+.open-analysis-button strong { font-size: 12px; }
+.open-analysis-button span { color: #8fb8b6; font-size: 9px; }
+.analysis-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: rgba(8,12,13,.74); }
+.analysis-dialog { position: relative; z-index: 1; width: min(1180px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-radius: 7px; background: var(--paper); box-shadow: 0 28px 100px rgba(0,0,0,.38); }
+.analysis-header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 104px; padding: 20px 26px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.analysis-header h2 { margin: 6px 0 3px; font-size: 29px; line-height: 1.15; }
+.analysis-header p { margin: 0; color: var(--muted); font-size: 12px; }
+.analysis-quote { display: flex; align-items: center; gap: 15px; }
+.analysis-quote > strong { font-size: 27px; font-variant-numeric: tabular-nums; }
+.analysis-quote .change { font-size: 15px; }
+.analysis-quote .icon-button { margin-left: 8px; }
+.analysis-content { display: grid; gap: 16px; padding: 20px; }
+.analysis-card { overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.analysis-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 17px 20px 14px; border-bottom: 1px solid var(--line); }
+.analysis-title span, .benchmark-card span { color: var(--teal-dark); font-size: 9px; font-weight: 900; }
+.analysis-title h3 { margin: 4px 0 0; font-size: 19px; }
+.analysis-title small { color: var(--muted); font-size: 10px; }
+.performance-table { min-width: 660px; }
+.performance-table > div { display: grid; grid-template-columns: 100px repeat(3, 1fr); align-items: center; min-height: 48px; padding: 0 18px; border-bottom: 1px solid var(--line); text-align: right; }
+.performance-table > div:last-child { border-bottom: 0; }
+.performance-table > div > :first-child { text-align: left; }
+.performance-head { min-height: 42px !important; background: #161a1b; color: #d6dddd; font-size: 11px; font-weight: 700; }
+.performance-table strong { font-size: 13px; }
+.performance-table .change { font-size: 14px; }
+.performance-card { overflow-x: auto; }
+.relative-chart-wrap, .technical-chart-wrap { padding: 8px 18px 14px; overflow-x: auto; }
+.relative-chart-wrap svg, .technical-chart-wrap svg { display: block; width: 100%; min-width: 720px; height: auto; }
+.chart-legend { display: flex; justify-content: flex-end; gap: 18px; padding: 8px 2px 2px; color: var(--muted); font-size: 10px; }
+.chart-legend span::before { content: ""; display: inline-block; width: 17px; height: 3px; margin-right: 6px; vertical-align: middle; background: currentColor; }
+.chart-legend .stock-line { color: #111315; }.chart-legend .market-line { color: var(--red); }.chart-legend .sector-line { color: var(--blue); }
+.chart-legend .ma5-line { color: #e0a018; }.chart-legend .ma20-line { color: var(--teal); }.chart-legend .ma60-line { color: #735ac9; }
+.chart-grid-line { stroke: #e6eaea; stroke-width: 1; }
+.chart-axis-label, .chart-date-label, .chart-section-label { fill: var(--muted); font-size: 10px; }
+.relative-stock-line, .relative-market-line, .relative-sector-line, .ma5-path, .ma20-path, .ma60-path, .macd-path, .signal-path { fill: none; vector-effect: non-scaling-stroke; }
+.relative-stock-line { stroke: #111315; stroke-width: 2.5; }.relative-market-line { stroke: var(--red); stroke-width: 2; stroke-dasharray: 6 4; }.relative-sector-line { stroke: var(--blue); stroke-width: 2; stroke-dasharray: 6 4; }
+.candle-up line, .candle-up rect:not(.volume-bar) { stroke: var(--red); fill: var(--red); }.candle-down line, .candle-down rect:not(.volume-bar) { stroke: var(--blue); fill: var(--blue); }
+.volume-bar { opacity: .34; stroke: none !important; }
+.ma5-path { stroke: #e0a018; stroke-width: 1.5; }.ma20-path { stroke: var(--teal); stroke-width: 1.7; }.ma60-path { stroke: #735ac9; stroke-width: 1.7; }
+.macd-zero { stroke: #adb5b7; stroke-width: 1; }.macd-positive { fill: rgba(227,61,79,.42); }.macd-negative { fill: rgba(45,99,199,.42); }.macd-path { stroke: #168cc8; stroke-width: 1.6; }.signal-path { stroke: #e09b1b; stroke-width: 1.5; }
+.benchmark-card { display: grid; grid-template-columns: minmax(250px, .7fr) 1fr; align-items: center; gap: 24px; padding: 18px 20px; border-left: 4px solid var(--teal); }
+.benchmark-card strong { display: block; margin-top: 5px; font-size: 15px; }.benchmark-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.analysis-note { margin: 0; padding: 0 20px 17px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+.analysis-links { display: flex; justify-content: flex-end; gap: 10px; }
+.analysis-links a { padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--teal-dark); text-decoration: none; font-size: 11px; font-weight: 800; }
+.analysis-empty { min-height: 120px; display: grid; place-items: center; padding: 20px; color: var(--muted); font-size: 12px; }
+.analysis-loading { min-height: 430px; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--muted); }
+.analysis-loading i { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--teal); border-radius: 50%; animation: spin .8s linear infinite; }
+.analysis-loading strong { margin-top: 8px; color: var(--ink); font-size: 15px; }.analysis-loading span { font-size: 11px; }
+.analysis-error { min-height: 260px; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--muted); }.analysis-error strong { color: var(--red); }
+html[data-theme="dark"] .chart-legend .stock-line { color: #e9eeee; }
+html[data-theme="dark"] .relative-stock-line { stroke: #e9eeee; }
+html[data-theme="dark"] .chart-grid-line { stroke: #354042; }
+
+@media (max-width: 780px) {
+  .analysis-backdrop { align-items: end; padding: 0; }
+  .analysis-dialog { width: 100%; max-height: calc(100vh - 12px); border-radius: 7px 7px 0 0; }
+  .analysis-header { min-height: 90px; padding: 15px 14px; }
+  .analysis-header h2 { font-size: 22px; }
+  .analysis-header .eyebrow { display: none; }
+  .analysis-quote { gap: 8px; }
+  .analysis-quote > strong { font-size: 19px; }
+  .analysis-quote .change { font-size: 12px; }
+  .analysis-quote .icon-button { margin-left: 0; }
+  .analysis-content { padding: 10px; gap: 10px; }
+  .analysis-title { align-items: flex-start; padding: 14px; }
+  .analysis-title h3 { font-size: 17px; }
+  .analysis-title small { max-width: 110px; text-align: right; line-height: 1.4; }
+  .benchmark-card { grid-template-columns: 1fr; gap: 8px; padding: 15px; }
+  .relative-chart-wrap, .technical-chart-wrap { padding-inline: 10px; }
+  .open-analysis-button span { display: none; }
 }

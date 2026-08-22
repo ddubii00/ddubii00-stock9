@@ -489,8 +489,14 @@ async function buildThemes(): Promise<ThemeSnapshot> {
   const supplemental = await fetchSupplementalThemeCandidates(rankings);
   const quoteMap = await fetchThemeLeaderQuotes(rankings, supplemental);
   const limitUpTimes = await fetchLimitUpTimes(quoteMap);
+  const representativeTurnovers = new Map(rankings.map((theme) => {
+    const turnover = selectThemeCandidates(theme, supplemental.get(theme.code)).reduce((sum, candidate) => (
+      sum + Math.round(parseNumber(quoteMap.get(candidate.code)?.accumulatedTradingValueRaw) / 100_000_000)
+    ), 0);
+    return [theme.code, turnover];
+  }));
   const liquidityOrder = [...rankings].sort(
-    (a, b) => parseNumber(b.totalTradingValue) - parseNumber(a.totalTradingValue),
+    (a, b) => (representativeTurnovers.get(b.code) ?? 0) - (representativeTurnovers.get(a.code) ?? 0),
   );
   const liquidityPercentiles = new Map(liquidityOrder.map((theme, index) => [
     theme.code,
@@ -498,7 +504,7 @@ async function buildThemes(): Promise<ThemeSnapshot> {
   ]));
 
   const sorted = [...rankings].sort((a, b) => (
-    parseNumber(b.totalTradingValue) - parseNumber(a.totalTradingValue)
+    (representativeTurnovers.get(b.code) ?? 0) - (representativeTurnovers.get(a.code) ?? 0)
     || parseNumber(b.changeRate) - parseNumber(a.changeRate)
   ));
   const zoneSignals = await fetchZoneSignals(sorted);
@@ -510,7 +516,7 @@ async function buildThemes(): Promise<ThemeSnapshot> {
     const decliners = parseNumber(theme.fallingCount);
     const unchanged = parseNumber(theme.unchangedCount);
     const total = advancers + decliners + unchanged;
-    const turnover = Math.round(parseNumber(theme.totalTradingValue) / 100_000_000);
+    const turnover = representativeTurnovers.get(theme.code) ?? 0;
     const stocks = selectThemeCandidates(theme, supplemental.get(theme.code)).map((candidate, stockIndex) => (
       buildStock(
         candidate,
@@ -676,7 +682,7 @@ export async function GET() {
       source: "네이버페이 증권",
       themeCount: snapshot.count,
       marketStatus,
-      methodology: "네이버 전체 테마를 당일 거래대금이 많은 순으로 정렬합니다.",
+      methodology: "네이버 전체 테마를 대표 4종목의 당일 거래대금 합계가 많은 순으로 정렬합니다.",
       indices,
       themes: snapshot.themes,
       calendar,

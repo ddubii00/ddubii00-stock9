@@ -43,6 +43,138 @@ function Sparkline({ points }: { points: StockChartPoint[] }) {
   return <div className="price-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="최근 60거래일 종가 추이"><path d={path} /></svg><div><span>{points[0]?.date}</span><strong>{formatter.format(min)} - {formatter.format(max)}</strong><span>{points.at(-1)?.date}</span></div></div>;
 }
 
+function linePath(values: number[], minimum: number, maximum: number, width: number, height: number, top = 16): string {
+  const range = maximum - minimum || 1;
+  return values.map((value, index) => {
+    const x = values.length > 1 ? index / (values.length - 1) * width : 0;
+    const y = top + (maximum - value) / range * height;
+    return `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(" ");
+}
+
+function RelativePerformanceChart({ detail }: { detail: StockDetailData }) {
+  const { dates, stock, market, sector } = detail.relativeChart;
+  if (dates.length < 2) return <div className="analysis-empty">상대 수익률 데이터를 불러오지 못했습니다.</div>;
+  const values = [...stock, ...market, ...sector].filter(Number.isFinite);
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const width = 960;
+  const height = 230;
+  const ticks = [0, 1, 2, 3].map((index) => maximum - (maximum - minimum) * index / 3);
+  return (
+    <div className="relative-chart-wrap">
+      <div className="chart-legend"><span className="stock-line">종목</span><span className="market-line">{detail.benchmark}</span><span className="sector-line">{detail.sectorBenchmark.name}</span></div>
+      <svg viewBox={`0 0 ${width} ${height + 45}`} role="img" aria-label="최근 1년 종목, 시장 지수, 업종지수 누적 수익률 비교">
+        {ticks.map((tick, index) => <g key={tick}><line x1="0" x2={width} y1={16 + height * index / 3} y2={16 + height * index / 3} className="chart-grid-line" /><text x="6" y={12 + height * index / 3} className="chart-axis-label">{tick.toFixed(0)}</text></g>)}
+        <path d={linePath(stock, minimum, maximum, width, height)} className="relative-stock-line" />
+        <path d={linePath(market, minimum, maximum, width, height)} className="relative-market-line" />
+        <path d={linePath(sector, minimum, maximum, width, height)} className="relative-sector-line" />
+        <text x="0" y={height + 40} className="chart-date-label">{dates[0]}</text>
+        <text x={width} y={height + 40} textAnchor="end" className="chart-date-label">{dates.at(-1)}</text>
+      </svg>
+    </div>
+  );
+}
+
+function movingAverage(points: StockChartPoint[], period: number): (number | null)[] {
+  return points.map((_, index) => {
+    if (index < period - 1) return null;
+    return points.slice(index - period + 1, index + 1).reduce((sum, point) => sum + point.close, 0) / period;
+  });
+}
+
+function calculateMacd(points: StockChartPoint[]) {
+  const closes = points.map((point) => point.close);
+  const ema = (period: number) => {
+    const multiplier = 2 / (period + 1);
+    let current = closes[0] ?? 0;
+    return closes.map((price, index) => {
+      current = index === 0 ? price : price * multiplier + current * (1 - multiplier);
+      return index < period - 1 ? null : current;
+    });
+  };
+  const ema12 = ema(12);
+  const ema26 = ema(26);
+  const macd = closes.map((_, index) => ema12[index] == null || ema26[index] == null ? null : ema12[index]! - ema26[index]!);
+  const signal: (number | null)[] = [];
+  let currentSignal: number | null = null;
+  let validCount = 0;
+  macd.forEach((value) => {
+    if (value == null) return signal.push(null);
+    validCount += 1;
+    currentSignal = currentSignal == null ? value : value * 0.2 + currentSignal * 0.8;
+    signal.push(validCount < 9 ? null : currentSignal);
+  });
+  return { macd, signal, histogram: macd.map((value, index) => value == null || signal[index] == null ? null : value - signal[index]!) };
+}
+
+function nullableLinePath(values: (number | null)[], minimum: number, maximum: number, width: number, height: number, top: number): string {
+  const range = maximum - minimum || 1;
+  let drawing = false;
+  return values.map((value, index) => {
+    if (value == null) { drawing = false; return ""; }
+    const x = values.length > 1 ? index / (values.length - 1) * width : 0;
+    const y = top + (maximum - value) / range * height;
+    const command = drawing ? "L" : "M";
+    drawing = true;
+    return `${command}${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(" ");
+}
+
+function TechnicalChart({ points }: { points: StockChartPoint[] }) {
+  if (points.length < 30) return <div className="analysis-empty">기술 차트 데이터가 부족합니다.</div>;
+  const fullMa5 = movingAverage(points, 5);
+  const fullMa20 = movingAverage(points, 20);
+  const fullMa60 = movingAverage(points, 60);
+  const fullMacd = calculateMacd(points);
+  const start = Math.max(0, points.length - 90);
+  const data = points.slice(start);
+  const ma5 = fullMa5.slice(start);
+  const ma20 = fullMa20.slice(start);
+  const ma60 = fullMa60.slice(start);
+  const macd = fullMacd.macd.slice(start);
+  const signal = fullMacd.signal.slice(start);
+  const histogram = fullMacd.histogram.slice(start);
+  const width = 960;
+  const priceTop = 18;
+  const priceHeight = 220;
+  const volumeTop = 258;
+  const volumeHeight = 72;
+  const macdTop = 360;
+  const macdHeight = 92;
+  const minimum = Math.min(...data.map((point) => point.low));
+  const maximum = Math.max(...data.map((point) => point.high));
+  const volumeMax = Math.max(...data.map((point) => point.volume), 1);
+  const macdValues = [...macd, ...signal, ...histogram].filter((value): value is number => value != null);
+  const macdMin = Math.min(...macdValues, 0);
+  const macdMax = Math.max(...macdValues, 0);
+  const priceY = (value: number) => priceTop + (maximum - value) / (maximum - minimum || 1) * priceHeight;
+  const macdY = (value: number) => macdTop + (macdMax - value) / (macdMax - macdMin || 1) * macdHeight;
+  const step = width / data.length;
+  return (
+    <div className="technical-chart-wrap">
+      <div className="chart-legend"><span className="ma5-line">5일선</span><span className="ma20-line">20일선</span><span className="ma60-line">60일선</span></div>
+      <svg viewBox={`0 0 ${width} 490`} role="img" aria-label="최근 90거래일 캔들스틱, 이동평균선, 거래량과 MACD">
+        {[0, 1, 2, 3].map((index) => <line key={index} x1="0" x2={width} y1={priceTop + priceHeight * index / 3} y2={priceTop + priceHeight * index / 3} className="chart-grid-line" />)}
+        {data.map((point, index) => {
+          const x = index * step + step / 2;
+          const rising = point.close >= point.open;
+          return <g key={`${point.date}:${index}`} className={rising ? "candle-up" : "candle-down"}><line x1={x} x2={x} y1={priceY(point.high)} y2={priceY(point.low)} /><rect x={x - Math.max(1.5, step * .3)} width={Math.max(3, step * .6)} y={Math.min(priceY(point.open), priceY(point.close))} height={Math.max(2, Math.abs(priceY(point.open) - priceY(point.close)))} /><rect x={x - Math.max(1.5, step * .3)} width={Math.max(3, step * .6)} y={volumeTop + volumeHeight - point.volume / volumeMax * volumeHeight} height={point.volume / volumeMax * volumeHeight} className="volume-bar" /></g>;
+        })}
+        <path d={nullableLinePath(ma5, minimum, maximum, width, priceHeight, priceTop)} className="ma5-path" />
+        <path d={nullableLinePath(ma20, minimum, maximum, width, priceHeight, priceTop)} className="ma20-path" />
+        <path d={nullableLinePath(ma60, minimum, maximum, width, priceHeight, priceTop)} className="ma60-path" />
+        <line x1="0" x2={width} y1={macdY(0)} y2={macdY(0)} className="macd-zero" />
+        {histogram.map((value, index) => value == null ? null : <rect key={index} x={index * step + step * .17} width={Math.max(2, step * .66)} y={Math.min(macdY(value), macdY(0))} height={Math.max(1, Math.abs(macdY(value) - macdY(0)))} className={value >= 0 ? "macd-positive" : "macd-negative"} />)}
+        <path d={nullableLinePath(macd, macdMin, macdMax, width, macdHeight, macdTop)} className="macd-path" />
+        <path d={nullableLinePath(signal, macdMin, macdMax, width, macdHeight, macdTop)} className="signal-path" />
+        <text x="0" y="251" className="chart-section-label">가격 · 이동평균</text><text x="0" y="348" className="chart-section-label">거래량</text><text x="0" y="478" className="chart-section-label">MACD (12, 26, 9)</text>
+        <text x={width} y="478" textAnchor="end" className="chart-date-label">{data.at(-1)?.date}</text>
+      </svg>
+    </div>
+  );
+}
+
 function HorizontalCandle({ stock }: { stock: Stock }) {
   const position = (value: number) => {
     if (!stock.previousClose) return 50;
@@ -144,7 +276,46 @@ function ThemeDialog({ theme, selected, onClose, onSelect }: { theme: ThemeGroup
   );
 }
 
-function StockDetail({ stock, favorite, onFavorite }: { stock: Stock; favorite: boolean; onFavorite: () => void }) {
+function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => void }) {
+  const [detail, setDetail] = useState<StockDetailData | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", closeOnEscape);
+    void fetch(`/api/market/stock?code=${stock.code}`, { cache: "no-store" }).then(async (response) => {
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "종목 분석을 불러오지 못했습니다.");
+      return response.json() as Promise<StockDetailData>;
+    }).then(setDetail).catch((loadError: Error) => setError(loadError.message));
+    return () => { document.body.style.overflow = originalOverflow; window.removeEventListener("keydown", closeOnEscape); };
+  }, [onClose, stock.code]);
+  const periodLabels = { "1D": "당일", "1W": "1주일", "1M": "1개월", "3M": "3개월", "6M": "6개월", "12M": "12개월" };
+  return (
+    <div className="analysis-backdrop">
+      <button className="dialog-dismiss" type="button" onClick={onClose} aria-label="종목 분석 닫기" />
+      <section className="analysis-dialog" role="dialog" aria-modal="true" aria-label={`${stock.name} 종목 분석`}>
+        <header className="analysis-header">
+          <div><span className="eyebrow">RELATIVE RETURN & TECHNICAL ANALYSIS</span><h2>{detail?.name ?? stock.name}</h2><p>{stock.code} · {detail ? `${detail.market} · ${detail.sectorName}` : stock.theme}</p></div>
+          <div className="analysis-quote"><strong>{stock.price ? formatter.format(stock.price) : "-"}</strong><Change value={stock.change} /><button className="icon-button" type="button" onClick={onClose} aria-label="종목 분석 닫기">×</button></div>
+        </header>
+        {error && <div className="analysis-error"><strong>분석을 불러오지 못했습니다.</strong><span>{error}</span></div>}
+        {!detail && !error && <div className="analysis-loading"><i /><strong>기간별 상대 수익률과 기술 차트를 계산하고 있습니다.</strong><span>최대 20초 정도 걸릴 수 있습니다.</span></div>}
+        {detail && <div className="analysis-content">
+          <section className="analysis-card performance-card"><div className="analysis-title"><div><span>PERFORMANCE</span><h3>상대 수익률 요약</h3></div><small>종목 수익률 - 비교지수 수익률</small></div>
+            {detail.performance.length ? <div className="performance-table"><div className="performance-head"><span>기간</span><span>종목 수익률</span><span>{detail.benchmark} 대비</span><span>업종지수 대비</span></div>{detail.performance.map((row) => <div key={row.period}><strong>{periodLabels[row.period]}</strong><Change value={row.stockReturn} /><Change value={row.vsMarket} /><Change value={row.vsSector} /></div>)}</div> : <div className="analysis-empty">상대 수익률 요약 데이터가 없습니다.</div>}
+          </section>
+          <section className="analysis-card"><div className="analysis-title"><div><span>RELATIVE PERFORMANCE</span><h3>누적 수익률 흐름 비교</h3></div><small>최근 1년 시작값 100 기준</small></div><RelativePerformanceChart detail={detail} /></section>
+          <section className="analysis-card benchmark-card"><div><span>업종지수 벤치마크</span><strong>{detail.sectorBenchmark.name}{detail.sectorBenchmark.code ? ` (${detail.sectorBenchmark.code})` : ""}</strong></div><p>{detail.sectorName} 업종 평균 비교 기준으로 사용합니다. 출처: {detail.sectorBenchmark.source}</p></section>
+          <section className="analysis-card"><div className="analysis-title"><div><span>TECHNICAL</span><h3>캔들스틱, 거래량 및 MACD</h3></div><small>최근 90거래일 · 일봉</small></div><TechnicalChart points={detail.chart} /><p className="analysis-note">빨간색 양봉은 상승, 파란색 음봉은 하락입니다. 이동평균선과 MACD 계산은 stock1 저장소의 산식을 적용했습니다.</p></section>
+          <div className="analysis-links"><a href={detail.sourceUrl} target="_blank" rel="noreferrer">네이버 종목 원문</a><a href={detail.analysisSourceUrl} target="_blank" rel="noreferrer">stock1 분석 원문</a></div>
+        </div>}
+      </section>
+    </div>
+  );
+}
+
+function StockDetail({ stock, favorite, onFavorite, onOpenAnalysis }: { stock: Stock; favorite: boolean; onFavorite: () => void; onOpenAnalysis: () => void }) {
   const [tab, setTab] = useState<DetailTab>("info");
   const [detail, setDetail] = useState<StockDetailData | null>(null);
   const [detailError, setDetailError] = useState("");
@@ -158,14 +329,14 @@ function StockDetail({ stock, favorite, onFavorite }: { stock: Stock; favorite: 
   }, [stock.code]);
   const saveMemo = (value: string) => { setMemo(value); try { const memos = JSON.parse(localStorage.getItem(MEMO_KEY) ?? "{}"); localStorage.setItem(MEMO_KEY, JSON.stringify({ ...memos, [stock.code]: value })); } catch { /* Storage can be unavailable in privacy modes. */ } };
   const tabs: { id: DetailTab; label: string }[] = [{ id: "info", label: "정보" }, { id: "chart", label: "차트" }, { id: "orderbook", label: "호가" }, { id: "memo", label: "메모" }];
-  return <aside className="detail-panel"><div className="detail-heading"><div><span className="eyebrow">STOCK DETAIL</span><h2>{stock.name}</h2><span className="code">{stock.code} · {stock.theme}</span></div><div className="detail-actions"><button className={`favorite-button ${favorite ? "on" : ""}`} type="button" onClick={onFavorite} aria-label="관심종목 설정">{favorite ? "★" : "☆"}</button><span className={`signal ${stock.zone?.id ?? stock.signal ?? "watch"}`}>{stock.zone?.label ?? (stock.signal === "strong" ? "강세" : stock.signal === "new" ? "NEW" : "관찰")}</span></div></div><div className="price-block"><strong>{stock.price ? formatter.format(stock.price) : "-"}</strong><Change value={stock.change} /></div><div className="detail-tabs">{tabs.map((item) => <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "active" : ""}>{item.label}</button>)}</div>{tab === "info" && <div className="detail-content"><div className="metric-grid"><div><span>거래대금</span><strong>{formatter.format(stock.turnover)}억</strong></div><div><span>시가총액</span><strong>{detail?.marketCapText ?? "불러오는 중"}</strong></div><div><span>52주 고가</span><strong>{detail?.high52Week ? formatter.format(detail.high52Week) : "-"}</strong></div><div><span>52주 저가</span><strong>{detail?.low52Week ? formatter.format(detail.low52Week) : "-"}</strong></div></div><div className="issue-box"><span>{stock.zone ? `${stock.zone.label} 조건 감지` : "테마 내 시세 정보"}</span><p>{stock.zone ? `${stock.zone.rationale}. ${stock.summary}` : stock.summary}</p></div><div className="history"><div className="section-title"><h3>당일 시세</h3><a href={stock.sourceUrl} target="_blank" rel="noreferrer">네이버 원문</a></div>{stock.history.map((item) => <div className="history-row" key={item}><span className="dot" />{item}</div>)}</div></div>}{tab === "chart" && <div className="detail-content"><div className="section-title"><h3>최근 60거래일 일봉</h3><span>종가 기준</span></div>{detail ? <Sparkline points={detail.chart} /> : <div className="chart-placeholder">{detailError || "일봉 데이터를 불러오는 중입니다."}</div>}<a className="source-link" href={detail?.sourceUrl ?? stock.sourceUrl} target="_blank" rel="noreferrer">원문 차트 보기</a></div>}{tab === "orderbook" && <div className="detail-content unavailable"><strong>통합 호가 데이터 준비</strong><p>현재 연결한 공개 시세 데이터에는 실시간 통합 호가가 포함되지 않습니다. 별도 공식 호가 데이터 API가 연결되면 이 탭에 실시간 매수·매도 잔량을 표시합니다.</p><a href={stock.sourceUrl} target="_blank" rel="noreferrer">원문 시세에서 확인</a></div>}{tab === "memo" && <div className="detail-content memo-box"><label htmlFor={`memo-${stock.code}`}>나만의 메모</label><textarea id={`memo-${stock.code}`} value={memo} onChange={(event) => saveMemo(event.target.value)} placeholder="매매 계획과 확인할 이슈를 기록하세요." /><small>이 기기 브라우저에만 저장됩니다.</small></div>}</aside>;
+  return <aside className="detail-panel"><div className="detail-heading"><div><span className="eyebrow">STOCK DETAIL</span><h2>{stock.name}</h2><span className="code">{stock.code} · {stock.theme}</span></div><div className="detail-actions"><button className={`favorite-button ${favorite ? "on" : ""}`} type="button" onClick={onFavorite} aria-label="관심종목 설정">{favorite ? "★" : "☆"}</button><span className={`signal ${stock.zone?.id ?? stock.signal ?? "watch"}`}>{stock.zone?.label ?? (stock.signal === "strong" ? "강세" : stock.signal === "new" ? "NEW" : "관찰")}</span></div></div><div className="price-block"><strong>{stock.price ? formatter.format(stock.price) : "-"}</strong><Change value={stock.change} /></div><button className="open-analysis-button" type="button" onClick={onOpenAnalysis}><strong>상대수익률·기술차트 보기</strong><span>기간별 비교와 MACD 분석 열기</span></button><div className="detail-tabs">{tabs.map((item) => <button key={item.id} type="button" onClick={() => setTab(item.id)} className={tab === item.id ? "active" : ""}>{item.label}</button>)}</div>{tab === "info" && <div className="detail-content"><div className="metric-grid"><div><span>거래대금</span><strong>{formatter.format(stock.turnover)}억</strong></div><div><span>시가총액</span><strong>{detail?.marketCapText ?? "불러오는 중"}</strong></div><div><span>52주 고가</span><strong>{detail?.high52Week ? formatter.format(detail.high52Week) : "-"}</strong></div><div><span>52주 저가</span><strong>{detail?.low52Week ? formatter.format(detail.low52Week) : "-"}</strong></div></div><div className="issue-box"><span>{stock.zone ? `${stock.zone.label} 조건 감지` : "테마 내 시세 정보"}</span><p>{stock.zone ? `${stock.zone.rationale}. ${stock.summary}` : stock.summary}</p></div><div className="history"><div className="section-title"><h3>당일 시세</h3><a href={stock.sourceUrl} target="_blank" rel="noreferrer">네이버 원문</a></div>{stock.history.map((item) => <div className="history-row" key={item}><span className="dot" />{item}</div>)}</div></div>}{tab === "chart" && <div className="detail-content"><div className="section-title"><h3>최근 60거래일 일봉</h3><span>종가 기준</span></div>{detail ? <Sparkline points={detail.chart.slice(-60)} /> : <div className="chart-placeholder">{detailError || "일봉 데이터를 불러오는 중입니다."}</div>}<a className="source-link" href={detail?.sourceUrl ?? stock.sourceUrl} target="_blank" rel="noreferrer">원문 차트 보기</a></div>}{tab === "orderbook" && <div className="detail-content unavailable"><strong>통합 호가 데이터 준비</strong><p>현재 연결한 공개 시세 데이터에는 실시간 통합 호가가 포함되지 않습니다. 별도 공식 호가 데이터 API가 연결되면 이 탭에 실시간 매수·매도 잔량을 표시합니다.</p><a href={stock.sourceUrl} target="_blank" rel="noreferrer">원문 시세에서 확인</a></div>}{tab === "memo" && <div className="detail-content memo-box"><label htmlFor={`memo-${stock.code}`}>나만의 메모</label><textarea id={`memo-${stock.code}`} value={memo} onChange={(event) => saveMemo(event.target.value)} placeholder="매매 계획과 확인할 이슈를 기록하세요." /><small>이 기기 브라우저에만 저장됩니다.</small></div>}</aside>;
 }
 
-function LeaderRow({ stock }: { stock: LeadingStock }) {
+function LeaderRow({ stock, rank, onSelect }: { stock: LeadingStock; rank: number; onSelect: () => void }) {
   return (
-    <a className="leader-stock-row" href={stock.sourceUrl} target="_blank" rel="noreferrer" role="row">
-      <span className="leader-rank" role="cell">{stock.volumeRank}</span>
-      <span className="leader-stock-name" role="cell"><strong>{stock.name}</strong><small>{stock.code}</small></span>
+    <button className="leader-stock-row" type="button" onClick={onSelect} role="row">
+      <span className="leader-rank" role="cell">{rank}</span>
+      <span className="leader-stock-name" role="cell"><strong>{stock.name}</strong><small>{stock.code} · 거래량 {stock.volumeRank}위</small></span>
       <strong role="cell">{formatter.format(stock.price)}</strong>
       <span className={stock.changeRate > 0 ? "rise-text" : stock.changeRate < 0 ? "fall-text" : ""} role="cell"><b>{stock.changePrice > 0 ? "+" : ""}{formatter.format(stock.changePrice)}</b><small>({stock.changeRate > 0 ? "+" : ""}{stock.changeRate.toFixed(2)}%)</small></span>
       <span role="cell">{formatter.format(stock.volume)}주</span>
@@ -174,26 +345,26 @@ function LeaderRow({ stock }: { stock: LeadingStock }) {
       <span role="cell">{formatter.format(stock.low)}</span>
       <span role="cell">{formatMarketCap(stock.marketCap)}</span>
       <span className="popularity-rank" role="cell">인기 {stock.popularityRank}위</span>
-    </a>
+    </button>
   );
 }
 
-function LeaderView({ data, loading, error, onRefresh }: { data: LeaderData | null; loading: boolean; error: string; onRefresh: () => void }) {
+function LeaderView({ data, loading, error, onRefresh, onSelect }: { data: LeaderData | null; loading: boolean; error: string; onRefresh: () => void; onSelect: (stock: LeadingStock) => void }) {
   return (
     <div className="leaders-layout">
       <section className="leaders-head">
-        <div><span className="eyebrow">VOLUME TOP 30 ∩ POPULAR TOP 30</span><h2>주도주</h2><p>네이버 거래량 상위 30개와 인기 종목 30개를 동시에 만족하는 종목만 표시합니다.</p></div>
+        <div><span className="eyebrow">VOLUME TOP 50 ∩ POPULAR TOP 50</span><h2>주도주</h2><p>네이버 거래량 상위 50개와 인기 종목 50개를 동시에 만족하는 종목만 표시합니다.</p></div>
         <div className="leaders-meta"><strong>{data ? `${data.intersectionCount}종목` : "집계 중"}</strong><span>{data?.updatedAt ?? "실시간 순위 확인 중"}</span><button type="button" onClick={onRefresh} disabled={loading}>{loading ? "갱신 중" : "새로고침"}</button></div>
       </section>
       {error && <div className="data-error"><strong>갱신 지연</strong><span>{error}</span></div>}
-      <div className="leaders-source"><span>교집합은 거래량 순위대로 정렬 · 30초 자동 갱신</span><div>{data && <><a href={data.volumeTopSourceUrl} target="_blank" rel="noreferrer">거래량 상위 원문</a><a href={data.popularitySourceUrl} target="_blank" rel="noreferrer">인기 종목 원문</a></>}</div></div>
+      <div className="leaders-source"><span>교집합을 거래대금이 많은 순으로 정렬 · 30초 자동 갱신</span><div>{data && <><a href={data.volumeTopSourceUrl} target="_blank" rel="noreferrer">거래량 상위 원문</a><a href={data.popularitySourceUrl} target="_blank" rel="noreferrer">인기 종목 원문</a></>}</div></div>
       <div className="leader-stock-table" role="table" aria-label="거래량 상위와 인기 종목 교집합">
         <div className="leader-stock-head" role="row">
           <span role="columnheader">순위</span><span role="columnheader">종목명</span><span role="columnheader">현재가</span><span role="columnheader">전일대비</span><span role="columnheader">거래량</span><span role="columnheader">거래대금</span><span role="columnheader">고가</span><span role="columnheader">저가</span><span role="columnheader">시가총액</span><span role="columnheader">인기순위</span>
         </div>
-        {data?.stocks.map((stock) => <LeaderRow stock={stock} key={stock.code} />)}
+        {data?.stocks.map((stock, index) => <LeaderRow stock={stock} rank={index + 1} onSelect={() => onSelect(stock)} key={stock.code} />)}
         {!loading && data && !data.stocks.length && <div className="leaders-empty">현재 두 순위에 동시에 포함된 종목이 없습니다.</div>}
-        {loading && !data && <div className="leaders-empty">네이버 실시간 순위 200개를 대조하고 있습니다.</div>}
+        {loading && !data && <div className="leaders-empty">네이버 거래량·인기 순위 각 50개를 대조하고 있습니다.</div>}
       </div>
     </div>
   );
@@ -258,6 +429,7 @@ export function MarketDashboard() {
   const [leaderData, setLeaderData] = useState<LeaderData | null>(null);
   const [leaderLoading, setLeaderLoading] = useState(false);
   const [leaderError, setLeaderError] = useState("");
+  const [analysisStock, setAnalysisStock] = useState<Stock | null>(null);
   const refresh = useCallback(async (manual = false) => { if (manual) setRefreshing(true); try { const dashboard = await marketData.getDashboard(); setData(dashboard); setSelected((current) => dashboard.themes.flatMap((theme) => theme.stocks).find((stock) => stock.id === current?.id) ?? dashboard.themes[0]?.stocks[0] ?? null); setError(null); } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "실시간 시세를 불러오지 못했습니다."); } finally { if (manual) setRefreshing(false); } }, []);
   const refreshLeaders = useCallback(async () => {
     setLeaderLoading(true);
@@ -284,6 +456,31 @@ export function MarketDashboard() {
   const filteredThemes = useMemo(() => { if (!data || !query.trim()) return data?.themes ?? []; const q = query.trim().toLowerCase(); return data.themes.map((theme) => ({ ...theme, stocks: theme.stocks.filter((stock) => `${stock.name} ${stock.code} ${stock.theme}`.toLowerCase().includes(q)) })).filter((theme) => theme.stocks.length); }, [data, query]);
   const visibleThemes = query.trim() ? filteredThemes : filteredThemes.slice(0, visibleThemeCount); const hasMoreThemes = !query.trim() && visibleThemeCount < filteredThemes.length; const favoriteStocks = data?.themes.flatMap((theme) => theme.stocks).filter((stock, index, list) => favorites.has(stock.code) && list.findIndex((item) => item.code === stock.code) === index) ?? [];
   const selectStock = (stock: Stock) => { setSelected(stock); setView("center"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const openStockAnalysis = (stock: Stock) => { setSelected(stock); setAnalysisStock(stock); };
+  const openLeaderAnalysis = (leader: LeadingStock) => {
+    const previousClose = leader.price - leader.changePrice;
+    setAnalysisStock({
+      id: `leader:${leader.code}`,
+      name: leader.name,
+      code: leader.code,
+      price: leader.price,
+      change: leader.changeRate,
+      turnover: leader.turnover,
+      volume: leader.volume,
+      open: previousClose,
+      high: leader.high,
+      low: leader.low,
+      previousClose,
+      strength: 0,
+      theme: "주도주",
+      signal: leader.changeRate >= 3 ? "strong" : leader.changeRate >= 0 ? "new" : "watch",
+      summary: `거래량 ${leader.volumeRank}위와 인기 ${leader.popularityRank}위를 동시에 만족한 주도주입니다.`,
+      history: [`거래량 ${formatter.format(leader.volume)}주 · 거래대금 ${formatter.format(leader.turnover)}억원`],
+      updatedAt: leaderData?.updatedAt ?? "",
+      sourceUrl: leader.sourceUrl,
+    });
+  };
+  const closeAnalysis = useCallback(() => setAnalysisStock(null), []);
   if (!data || !selected) return <main className="loading-screen"><div className="brand-mark">S9</div><span>{error ?? "실시간 시장 데이터를 불러오고 있습니다"}</span>{error && <button type="button" onClick={() => void refresh(true)}>다시 시도</button>}</main>;
   const navigation: { id: View; label: string }[] = [{ id: "center", label: "테마검색" }, { id: "leaders", label: "주도주" }, { id: "calendar", label: "마켓일정" }, { id: "zones", label: "특징 종목" }, { id: "market", label: "시장종합" }];
   return (
@@ -302,14 +499,15 @@ export function MarketDashboard() {
         {error && <div className="data-error"><strong>갱신 지연</strong><span>{error} 마지막으로 받은 데이터를 표시합니다.</span></div>}
         {view === "center" && <>
           <section className="page-heading"><div><span className="eyebrow">LIVE THEME RANKING · {data.themeCount} THEMES</span><h1>오늘의 <em>주도 테마</em>와 주도주</h1></div><p>{data.methodology}<br />30초마다 자동 갱신 · 테마명을 누르면 실제 개요 표시</p></section>
-          {filteredThemes.length ? <div className="dashboard-layout"><div className="theme-board-column"><ThemeBoard themes={visibleThemes} selected={selected} favorites={favorites} onSelect={setSelected} onFavorite={toggleFavorite} onOpenTheme={setOpenTheme} />{hasMoreThemes && <button className="load-more" type="button" onClick={() => setVisibleThemeCount((count) => Math.min(count + THEME_BATCH_SIZE, filteredThemes.length))}><strong>추천 테마 더보기</strong><span>{Math.min(visibleThemeCount, filteredThemes.length)} / {data.themeCount}</span></button>}</div><StockDetail key={selected.code} stock={selected} favorite={favorites.has(selected.code)} onFavorite={() => toggleFavorite(selected.code)} /></div> : <div className="empty-state"><strong>검색 결과가 없습니다.</strong><span>종목명, 코드 또는 테마를 다시 입력해 주세요.</span></div>}
+          {filteredThemes.length ? <div className="dashboard-layout"><div className="theme-board-column"><ThemeBoard themes={visibleThemes} selected={selected} favorites={favorites} onSelect={openStockAnalysis} onFavorite={toggleFavorite} onOpenTheme={setOpenTheme} />{hasMoreThemes && <button className="load-more" type="button" onClick={() => setVisibleThemeCount((count) => Math.min(count + THEME_BATCH_SIZE, filteredThemes.length))}><strong>추천 테마 더보기</strong><span>{Math.min(visibleThemeCount, filteredThemes.length)} / {data.themeCount}</span></button>}</div><StockDetail key={selected.code} stock={selected} favorite={favorites.has(selected.code)} onFavorite={() => toggleFavorite(selected.code)} onOpenAnalysis={() => setAnalysisStock(selected)} /></div> : <div className="empty-state"><strong>검색 결과가 없습니다.</strong><span>종목명, 코드 또는 테마를 다시 입력해 주세요.</span></div>}
         </>}
-        {view === "leaders" && <LeaderView data={leaderData} loading={leaderLoading} error={leaderError} onRefresh={() => void refreshLeaders()} />}
+        {view === "leaders" && <LeaderView data={leaderData} loading={leaderLoading} error={leaderError} onRefresh={() => void refreshLeaders()} onSelect={openLeaderAnalysis} />}
         {view === "calendar" && <CalendarView data={data} />}
-        {view === "zones" && <ZoneView data={data} onSelect={selectStock} />}
+        {view === "zones" && <ZoneView data={data} onSelect={openStockAnalysis} />}
         {view === "market" && <MarketView data={data} />}
       </div>
-      {openTheme && <ThemeDialog theme={openTheme} selected={selected} onClose={() => setOpenTheme(null)} onSelect={setSelected} />}
+      {openTheme && <ThemeDialog theme={openTheme} selected={selected} onClose={() => setOpenTheme(null)} onSelect={openStockAnalysis} />}
+      {analysisStock && <StockAnalysisDialog stock={analysisStock} onClose={closeAnalysis} />}
       <footer><strong>STOCK9</strong><p>시세 출처: {data.source}. 테마 강도와 특징 종목 판정은 데이터 조건 감지값이며 추천종목 또는 매수 추천가가 아닙니다. 모든 투자의 책임은 투자자 본인에게 있습니다.</p><span>{data.marketStatus === "OPEN" ? "실시간 장중 데이터" : "최근 장 마감 데이터"}</span></footer>
     </main>
   );

@@ -4,7 +4,7 @@ import type { LeaderData, LeadingStock } from "../../../data/types";
 export const dynamic = "force-dynamic";
 
 const NAVER_STOCK_URL = "https://stock.naver.com";
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 50;
 
 const requestHeaders = {
   Accept: "application/json",
@@ -89,7 +89,7 @@ export async function GET() {
         marketCap: Math.round(parseNumber(stock.marketSum) / 100_000_000),
         sourceUrl: `${NAVER_STOCK_URL}/domestic/stock/${stock.itemcode}/total`,
       }];
-    });
+    }).sort((a, b) => b.turnover - a.turnover || a.volumeRank - b.volumeRank);
     const payload: LeaderData = {
       updatedAt: formatUpdatedAt(new Date().toISOString()),
       volumeTopCount: volumeTop.length,
