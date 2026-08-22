@@ -51,6 +51,7 @@ interface NaverThemeRanking {
   totalTradingValue: string;
   topByChangeRate: NaverThemeStock[];
   topByTradingValue: NaverThemeStock[];
+  topByTradingVolume: NaverThemeStock[];
   topByMarketCap: NaverThemeStock[];
   updatedAt: string;
 }
@@ -213,9 +214,7 @@ function selectThemeCandidates(
   supplemental: NaverThemeStock[] = [],
 ): NaverThemeStock[] {
   const candidates = [
-    ...theme.topByChangeRate,
-    ...theme.topByTradingValue,
-    ...theme.topByMarketCap,
+    ...theme.topByTradingVolume,
     ...supplemental,
   ];
   return [...new Map(candidates.map((stock) => [stock.code, stock])).values()].slice(0, 4);
@@ -224,10 +223,11 @@ function selectThemeCandidates(
 async function fetchSupplementalThemeCandidates(
   themes: NaverThemeRanking[],
 ): Promise<Map<string, NaverThemeStock[]>> {
-  const shortThemes = themes.filter((theme) => selectThemeCandidates(theme).length < 4);
+  const shortThemes = themes.filter((theme) => theme.topByTradingVolume.length < 4);
   const settled = await Promise.allSettled(shortThemes.map(async (theme) => {
+    const startIdx = theme.topByTradingVolume.length;
     const stocks = await fetchStockNaver<NaverThemeDetailStock[]>(
-      `/api/domestic/market/theme/${theme.code}/stocklist?sortType=changeRate&startIdx=0&pageSize=10`,
+      `/api/domestic/market/theme/${theme.code}/stocklist?sortType=tradingVolume&startIdx=${startIdx}&pageSize=${4 - startIdx}`,
     );
     return {
       code: theme.code,
@@ -475,7 +475,7 @@ function buildStock(
     theme: theme.name,
     isLeader: stockRank === 0,
     signal: change >= 3 ? "strong" : change >= 0 ? "new" : "watch",
-    summary: `${theme.name}은 전체 테마 데이터 강도 ${themeRank}위이며, ${candidate.name}은 테마 내 등락률 상위 ${stockRank + 1}위입니다. 현재 등락률 ${change > 0 ? "+" : ""}${change.toFixed(2)}%, 거래대금 ${turnover.toLocaleString("ko-KR")}억원입니다.`,
+    summary: `${theme.name}은 대표 4종목 거래대금 기준 ${themeRank}위이며, ${candidate.name}은 테마 내 거래량 ${stockRank + 1}위입니다. 현재 등락률 ${change > 0 ? "+" : ""}${change.toFixed(2)}%, 거래대금 ${turnover.toLocaleString("ko-KR")}억원입니다.`,
     history,
     updatedAt: quote?.localTradedAt ?? theme.updatedAt,
     sourceUrl: `${NAVER_STOCK_URL}/domestic/stock/${candidate.code}/total`,

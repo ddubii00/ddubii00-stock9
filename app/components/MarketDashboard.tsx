@@ -146,14 +146,14 @@ function nullableLinePath(values: (number | null)[], minimum: number, maximum: n
   }).join(" ");
 }
 
-function TechnicalChart({ points, showIchimoku = false, mode = "day" }: { points: StockChartPoint[]; showIchimoku?: boolean; mode?: ChartMode }) {
+function TechnicalChart({ points, showIchimoku = false, mode = "day", maxPoints = 90 }: { points: StockChartPoint[]; showIchimoku?: boolean; mode?: ChartMode; maxPoints?: number }) {
   if (points.length < 2) return <div className="analysis-empty">선택한 구간의 캔들 데이터가 부족합니다.</div>;
   const fullMa5 = movingAverage(points, 5);
   const fullMa20 = movingAverage(points, 20);
   const fullMa60 = movingAverage(points, 60);
   const fullMacd = calculateMacd(points);
   const fullIchimoku = calculateIchimoku(points);
-  const start = Math.max(0, points.length - 90);
+  const start = Math.max(0, points.length - maxPoints);
   const data = points.slice(start);
   const ma5 = fullMa5.slice(start);
   const ma20 = fullMa20.slice(start);
@@ -200,7 +200,9 @@ function TechnicalChart({ points, showIchimoku = false, mode = "day" }: { points
         {data.map((point, index) => {
           const x = index * step + step / 2;
           const rising = point.close >= point.open;
-          return <g key={`${point.date}:${index}`} className={rising ? "candle-up" : "candle-down"}><line x1={x} x2={x} y1={priceY(point.high)} y2={priceY(point.low)} /><rect x={x - Math.max(1.5, step * .3)} width={Math.max(3, step * .6)} y={Math.min(priceY(point.open), priceY(point.close))} height={Math.max(2, Math.abs(priceY(point.open) - priceY(point.close)))} /><rect x={x - Math.max(1.5, step * .3)} width={Math.max(3, step * .6)} y={volumeTop + volumeHeight - point.volume / volumeMax * volumeHeight} height={point.volume / volumeMax * volumeHeight} className="volume-bar" /></g>;
+          const previousVolume = points[start + index - 1]?.volume;
+          const volumeClass = previousVolume != null && point.volume > previousVolume ? "volume-higher" : "volume-lower";
+          return <g key={`${point.date}:${index}`} className={rising ? "candle-up" : "candle-down"}><line x1={x} x2={x} y1={priceY(point.high)} y2={priceY(point.low)} /><rect x={x - Math.max(1.5, step * .3)} width={Math.max(3, step * .6)} y={Math.min(priceY(point.open), priceY(point.close))} height={Math.max(2, Math.abs(priceY(point.open) - priceY(point.close)))} /><rect x={x - Math.max(1.5, step * .3)} width={Math.max(3, step * .6)} y={volumeTop + volumeHeight - point.volume / volumeMax * volumeHeight} height={point.volume / volumeMax * volumeHeight} className={`volume-bar ${volumeClass}`} /></g>;
         })}
         <path d={nullableLinePath(ma5, minimum, maximum, width, priceHeight, priceTop)} className="ma5-path" />
         <path d={nullableLinePath(ma20, minimum, maximum, width, priceHeight, priceTop)} className="ma20-path" />
@@ -322,7 +324,8 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
   const [detail, setDetail] = useState<StockDetailData | null>(null);
   const [error, setError] = useState("");
   const [chartMode, setChartMode] = useState<ChartMode>("day");
-  const [minuteInterval, setMinuteInterval] = useState<MinuteInterval>(5);
+  const [minuteInterval, setMinuteInterval] = useState<MinuteInterval>(1);
+  const [minuteRangeInput, setMinuteRangeInput] = useState("200");
   const [minuteData, setMinuteData] = useState<MinuteChartData | null>(null);
   const [minuteLoading, setMinuteLoading] = useState(false);
   const [minuteError, setMinuteError] = useState("");
@@ -358,6 +361,8 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
   }, [chartMode, refreshMinute]);
   const periodLabels = { "1D": "당일", "1W": "1주일", "1M": "1개월", "3M": "3개월", "6M": "6개월", "12M": "12개월" };
   const minuteIntervals: MinuteInterval[] = [1, 3, 5, 15, 30, 60];
+  const minuteRange = Math.min(1440, Math.max(1, Number.parseInt(minuteRangeInput, 10) || 200));
+  const minuteVisiblePoints = Math.max(2, Math.ceil(minuteRange / minuteInterval));
   return (
     <div className="analysis-backdrop">
       <button className="dialog-dismiss" type="button" onClick={onClose} aria-label="종목 분석 닫기" />
@@ -378,13 +383,13 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
             <div className="analysis-title"><div><span>TECHNICAL</span><h3>{chartMode === "day" ? "일봉 기술차트와 일목균형표" : `${minuteInterval}분봉 캔들차트`}</h3></div><small>{chartMode === "day" ? "최근 90거래일" : `${minuteData?.updatedAt || "실시간 조회 중"} · 30초 갱신`}</small></div>
             <div className="technical-controls">
               <div className="chart-mode-control" aria-label="차트 주기"><button type="button" className={chartMode === "day" ? "active" : ""} onClick={() => setChartMode("day")}>일봉</button><button type="button" className={chartMode === "minute" ? "active" : ""} onClick={() => { if (chartMode !== "minute") { setMinuteData(null); setChartMode("minute"); } }}>분봉</button></div>
-              {chartMode === "minute" && <div className="minute-interval-control" aria-label="분봉 간격">{minuteIntervals.map((interval) => <button type="button" key={interval} className={minuteInterval === interval ? "active" : ""} onClick={() => { if (minuteInterval !== interval) { setMinuteData(null); setMinuteInterval(interval); } }}>{interval}분</button>)}</div>}
+              {chartMode === "minute" && <div className="minute-options"><div className="minute-interval-control" aria-label="분봉 간격">{minuteIntervals.map((interval) => <button type="button" key={interval} className={minuteInterval === interval ? "active" : ""} onClick={() => { if (minuteInterval !== interval) { setMinuteData(null); setMinuteInterval(interval); } }}>{interval}분</button>)}</div><label className="minute-range-control">구간 <input type="number" min="1" max="1440" step="10" inputMode="numeric" aria-label="분봉 표시 구간(분)" value={minuteRangeInput} onChange={(event) => setMinuteRangeInput(event.target.value)} onBlur={() => setMinuteRangeInput(String(minuteRange))} />분</label></div>}
             </div>
             {chartMode === "day" && <TechnicalChart points={detail.chart} showIchimoku mode="day" />}
-            {chartMode === "minute" && minuteData && <TechnicalChart points={minuteData.chart} mode="minute" />}
+            {chartMode === "minute" && minuteData && <TechnicalChart points={minuteData.chart} mode="minute" maxPoints={minuteVisiblePoints} />}
             {chartMode === "minute" && minuteLoading && !minuteData && <div className="minute-chart-loading"><i />{minuteInterval}분봉을 불러오고 있습니다.</div>}
             {chartMode === "minute" && minuteError && !minuteData && <div className="analysis-empty">{minuteError}</div>}
-            <p className="analysis-note">{chartMode === "day" ? "전환선(9), 기준선(26), 후행스팬, 선행스팬 1·2와 구름대를 기본 표시합니다. " : "선택한 분봉의 실제 시가·고가·저가·종가와 구간 거래량입니다. "}이동평균선과 MACD 계산은 stock1 저장소의 산식을 적용했습니다.</p>
+            <p className="analysis-note">{chartMode === "day" ? "전환선(9), 기준선(26), 후행스팬, 선행스팬 1·2와 구름대를 기본 표시합니다. " : `최근 ${minuteRange}분 구간의 실제 시가·고가·저가·종가와 거래량입니다. `}거래량은 {chartMode === "day" ? "전일" : "이전 분봉"}보다 많으면 빨간색, 적거나 같으면 파란색으로 표시합니다. 이동평균선과 MACD 계산은 stock1 저장소의 산식을 적용했습니다.</p>
           </section>
           <div className="analysis-links"><a href={detail.sourceUrl} target="_blank" rel="noreferrer">네이버 종목 원문</a><a href={detail.analysisSourceUrl} target="_blank" rel="noreferrer">stock1 분석 원문</a></div>
         </div>}

@@ -598,7 +598,9 @@ html[data-theme="dark"] .horizontal-candle { background: linear-gradient(to righ
 .relative-stock-line, .relative-market-line, .relative-sector-line, .ma5-path, .ma20-path, .ma60-path, .macd-path, .signal-path, .tenkan-path, .kijun-path, .chikou-path, .span-a-path, .span-b-path { fill: none; vector-effect: non-scaling-stroke; }
 .relative-stock-line { stroke: #111315; stroke-width: 2.5; }.relative-market-line { stroke: var(--red); stroke-width: 2; stroke-dasharray: 6 4; }.relative-sector-line { stroke: var(--blue); stroke-width: 2; stroke-dasharray: 6 4; }
 .candle-up line, .candle-up rect:not(.volume-bar) { stroke: var(--red); fill: var(--red); }.candle-down line, .candle-down rect:not(.volume-bar) { stroke: var(--blue); fill: var(--blue); }
-.volume-bar { opacity: .34; stroke: none !important; }
+.volume-bar { opacity: .58; stroke: none !important; }
+.volume-bar.volume-higher { fill: var(--red); }
+.volume-bar.volume-lower { fill: var(--blue); }
 .ma5-path { stroke: #e0a018; stroke-width: 1.5; }.ma20-path { stroke: var(--teal); stroke-width: 1.7; }.ma60-path { stroke: #735ac9; stroke-width: 1.7; }
 .tenkan-path { stroke: #e14e55; stroke-width: 1.45; }.kijun-path { stroke: #3b78cf; stroke-width: 1.45; }.chikou-path { stroke: #70777a; stroke-width: 1.2; stroke-dasharray: 4 3; }.span-a-path { stroke: #da6674; stroke-width: 1; }.span-b-path { stroke: #557fc4; stroke-width: 1; }
 .ichimoku-positive-cloud { fill: rgba(227,61,79,.14); stroke: none; }.ichimoku-negative-cloud { fill: rgba(45,99,199,.14); stroke: none; }
@@ -607,12 +609,16 @@ html[data-theme="dark"] .horizontal-candle { background: linear-gradient(to righ
 .benchmark-card strong { display: block; margin-top: 5px; font-size: 15px; }.benchmark-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .analysis-note { margin: 0; padding: 0 20px 17px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .technical-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 20px 4px; }
-.chart-mode-control, .minute-interval-control { display: flex; align-items: center; gap: 3px; }
+.chart-mode-control, .minute-interval-control, .minute-options { display: flex; align-items: center; gap: 3px; }
 .technical-controls button { min-width: 54px; min-height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 800; }
 .technical-controls button:hover { border-color: var(--teal); color: var(--teal-dark); }
 .technical-controls button.active { border-color: var(--teal); background: var(--teal); color: #fff; }
 .minute-interval-control { flex-wrap: wrap; justify-content: flex-end; }
 .minute-interval-control button { min-width: 48px; }
+.minute-options { justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.minute-range-control { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 800; white-space: nowrap; }
+.minute-range-control input { width: 72px; height: 34px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); padding: 0 8px; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.minute-range-control input:focus { outline: 2px solid rgba(0,168,166,.18); border-color: var(--teal); }
 .minute-chart-loading { min-height: 300px; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
 .minute-chart-loading i { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--teal); border-radius: 50%; animation: spin .8s linear infinite; }
 .analysis-links { display: flex; justify-content: flex-end; gap: 10px; }
@@ -644,6 +650,7 @@ html[data-theme="dark"] .chart-grid-line { stroke: #354042; }
   .relative-chart-wrap, .technical-chart-wrap { padding-inline: 10px; }
   .technical-controls { display: block; padding: 10px 14px 2px; }
   .minute-interval-control { justify-content: flex-start; margin-top: 8px; }
+  .minute-options { justify-content: flex-start; }
   .technical-controls button { min-width: 48px; }
   .minute-interval-control button { min-width: 44px; padding-inline: 8px; }
   .open-analysis-button span { display: none; }
