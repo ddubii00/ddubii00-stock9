@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { strategyDefinitions } from "../../data/strategy-definitions";
-import type { DashboardData, MarketIndex, Stock, ThemeGroup } from "../../data/types";
+import type { CalendarEvent, DashboardData, MarketIndex, Stock, ThemeGroup } from "../../data/types";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +50,8 @@ interface NaverThemeRanking {
   totalTradingVolume: string;
   totalTradingValue: string;
   topByChangeRate: NaverThemeStock[];
+  topByTradingValue: NaverThemeStock[];
+  topByMarketCap: NaverThemeStock[];
   updatedAt: string;
 }
 
@@ -57,6 +59,12 @@ interface NaverThemeRankingPage {
   hasNext: boolean;
   items: NaverThemeRanking[];
   cursor?: string;
+}
+
+interface NaverThemeDetailStock {
+  itemcode: string;
+  itemname: string;
+  prevChangeRate: string;
 }
 
 interface NaverPollingStock {
@@ -91,6 +99,32 @@ interface NaverInvestorTrend {
   bizdate: string;
   organPureBuyQuant: string;
   foreignerPureBuyQuant: string;
+}
+
+interface NaverSiseTick {
+  tradeTime: string;
+  nowPrice: string;
+}
+
+interface NaverIpoItem {
+  ipoCode: string;
+  compName: string;
+  marketType: string;
+  lcalDate: string | null;
+  dfStartDate: string | null;
+  dfEndDate: string | null;
+  poStartDate: string | null;
+  poEndDate: string | null;
+  allocDate: string | null;
+}
+
+interface NaverIpoResponse {
+  examinationList?: NaverIpoItem[];
+  demandForecastingList?: NaverIpoItem[];
+  forecastingCompleteList?: NaverIpoItem[];
+  subscriptionList?: NaverIpoItem[];
+  subscriptionCompleteList?: NaverIpoItem[];
+  listingList?: NaverIpoItem[];
 }
 
 interface ThemeSnapshot {
@@ -174,8 +208,48 @@ function chunk<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
-async function fetchThemeLeaderQuotes(themes: NaverThemeRanking[]): Promise<Map<string, NaverPollingStock>> {
-  const codes = [...new Set(themes.flatMap((theme) => theme.topByChangeRate.map((stock) => stock.code)))];
+function selectThemeCandidates(
+  theme: NaverThemeRanking,
+  supplemental: NaverThemeStock[] = [],
+): NaverThemeStock[] {
+  const candidates = [
+    ...theme.topByChangeRate,
+    ...theme.topByTradingValue,
+    ...theme.topByMarketCap,
+    ...supplemental,
+  ];
+  return [...new Map(candidates.map((stock) => [stock.code, stock])).values()].slice(0, 4);
+}
+
+async function fetchSupplementalThemeCandidates(
+  themes: NaverThemeRanking[],
+): Promise<Map<string, NaverThemeStock[]>> {
+  const shortThemes = themes.filter((theme) => selectThemeCandidates(theme).length < 4);
+  const settled = await Promise.allSettled(shortThemes.map(async (theme) => {
+    const stocks = await fetchStockNaver<NaverThemeDetailStock[]>(
+      `/api/domestic/market/theme/${theme.code}/stocklist?sortType=changeRate&startIdx=0&pageSize=10`,
+    );
+    return {
+      code: theme.code,
+      stocks: stocks.map((stock) => ({
+        code: stock.itemcode,
+        name: stock.itemname,
+        value: stock.prevChangeRate,
+      })),
+    };
+  }));
+  return new Map(settled.flatMap((result) => (
+    result.status === "fulfilled" ? [[result.value.code, result.value.stocks]] : []
+  )));
+}
+
+async function fetchThemeLeaderQuotes(
+  themes: NaverThemeRanking[],
+  supplemental: Map<string, NaverThemeStock[]>,
+): Promise<Map<string, NaverPollingStock>> {
+  const codes = [...new Set(themes.flatMap((theme) => (
+    selectThemeCandidates(theme, supplemental.get(theme.code)).map((stock) => stock.code)
+  )))];
   const settled = await Promise.allSettled(chunk(codes, QUOTE_BATCH_SIZE).map((batch) => (
     fetchStockNaver<NaverPollingResponse>(
       `/api/polling/domestic/stock?itemCodes=${encodeURIComponent(batch.join(","))}`,
@@ -187,6 +261,39 @@ async function fetchThemeLeaderQuotes(themes: NaverThemeRanking[]): Promise<Map<
 
   if (!quotes.length) throw new Error("테마 주도주 실시간 시세를 불러오지 못했습니다.");
   return new Map(quotes.map((quote) => [quote.itemCode, quote]));
+}
+
+function findLimitPrice(quote: NaverPollingStock): number | undefined {
+  const close = parseNumber(quote.closePriceRaw);
+  const change = parseNumber(quote.fluctuationsRatioRaw);
+  const high = parseNumber(quote.highPriceRaw);
+  const previousClose = change > -100 ? close / (1 + change / 100) : 0;
+  return previousClose > 0 && high >= previousClose * 1.295 ? high : undefined;
+}
+
+function formatTickTime(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 12 ? `${digits.slice(8, 10)}:${digits.slice(10, 12)}` : "";
+}
+
+async function fetchLimitUpTimes(quotes: Map<string, NaverPollingStock>): Promise<Map<string, string>> {
+  const candidates = [...quotes.values()].flatMap((quote) => {
+    const limitPrice = findLimitPrice(quote);
+    return limitPrice ? [{ code: quote.itemCode, limitPrice }] : [];
+  });
+  const settled = await Promise.allSettled(candidates.map(async ({ code, limitPrice }) => {
+    const ticks = await fetchStockNaver<NaverSiseTick[]>(
+      `/api/domestic/detail/${code}/siseTick?startIdx=0&pageSize=1000`,
+    );
+    const firstTouch = ticks
+      .filter((tick) => parseNumber(tick.nowPrice) >= limitPrice)
+      .map((tick) => tick.tradeTime)
+      .sort()[0];
+    return { code, time: firstTouch ? formatTickTime(firstTouch) : "" };
+  }));
+  return new Map(settled.flatMap((result) => (
+    result.status === "fulfilled" && result.value.time ? [[result.value.code, result.value.time]] : []
+  )));
 }
 
 function average(values: number[]): number {
@@ -233,7 +340,7 @@ function analyzeZone(bars: NaverDayBar[], trends: NaverInvestorTrend[]): ZoneSig
   if (fZone) {
     return {
       id: "fzone",
-      label: "F존",
+      label: "특징 종목",
       rationale: `20일선 상단 · 거래량 전일 대비 ${volumeVsPrevious.toFixed(1)}배 · 시가 대비 +${openChange.toFixed(2)}%`,
     };
   }
@@ -337,9 +444,14 @@ function buildStock(
   themeRank: number,
   stockRank: number,
   zone: ZoneSignal | undefined,
+  limitUpTime: string | undefined,
 ): Stock {
   const price = parseNumber(quote?.closePriceRaw);
   const change = quote ? parseNumber(quote.fluctuationsRatioRaw) : parseNumber(candidate.value);
+  const open = parseNumber(quote?.openPriceRaw);
+  const high = parseNumber(quote?.highPriceRaw);
+  const low = parseNumber(quote?.lowPriceRaw);
+  const previousClose = change > -100 ? Math.round(price / (1 + change / 100)) : 0;
   const turnover = Math.round(parseNumber(quote?.accumulatedTradingValueRaw) / 100_000_000);
   const volume = parseNumber(quote?.accumulatedTradingVolumeRaw);
   const history = quote ? [
@@ -355,6 +467,10 @@ function buildStock(
     change,
     turnover,
     volume,
+    open,
+    high,
+    low,
+    previousClose,
     strength: buildStrength(change, turnover),
     theme: theme.name,
     isLeader: stockRank === 0,
@@ -363,13 +479,16 @@ function buildStock(
     history,
     updatedAt: quote?.localTradedAt ?? theme.updatedAt,
     sourceUrl: `${NAVER_STOCK_URL}/domestic/stock/${candidate.code}/total`,
+    limitUpTime,
     zone,
   };
 }
 
 async function buildThemes(): Promise<ThemeSnapshot> {
   const rankings = await fetchAllThemeRankings();
-  const quoteMap = await fetchThemeLeaderQuotes(rankings);
+  const supplemental = await fetchSupplementalThemeCandidates(rankings);
+  const quoteMap = await fetchThemeLeaderQuotes(rankings, supplemental);
+  const limitUpTimes = await fetchLimitUpTimes(quoteMap);
   const liquidityOrder = [...rankings].sort(
     (a, b) => parseNumber(b.totalTradingValue) - parseNumber(a.totalTradingValue),
   );
@@ -393,8 +512,16 @@ async function buildThemes(): Promise<ThemeSnapshot> {
     const unchanged = parseNumber(theme.unchangedCount);
     const total = advancers + decliners + unchanged;
     const turnover = Math.round(parseNumber(theme.totalTradingValue) / 100_000_000);
-    const stocks = theme.topByChangeRate.slice(0, 3).map((candidate, stockIndex) => (
-      buildStock(candidate, quoteMap.get(candidate.code), theme, rank, stockIndex, zoneSignals.get(candidate.code))
+    const stocks = selectThemeCandidates(theme, supplemental.get(theme.code)).map((candidate, stockIndex) => (
+      buildStock(
+        candidate,
+        quoteMap.get(candidate.code),
+        theme,
+        rank,
+        stockIndex,
+        zoneSignals.get(candidate.code),
+        limitUpTimes.get(candidate.code),
+      )
     ));
 
     return {
@@ -458,9 +585,88 @@ async function buildIndices(): Promise<MarketIndex[]> {
   return indices;
 }
 
+function calendarDate(value: string): { date: string; day: string } {
+  const parsed = new Date(`${value}T00:00:00+09:00`);
+  return {
+    date: `${value.slice(5, 7)}.${value.slice(8, 10)}`,
+    day: new Intl.DateTimeFormat("ko-KR", { weekday: "short", timeZone: "Asia/Seoul" }).format(parsed),
+  };
+}
+
+async function buildCalendar(): Promise<CalendarEvent[]> {
+  try {
+    const response = await fetchStockNaver<NaverIpoResponse>("/api/domestic/market/ipo/progress");
+    const items = [...new Map([
+      ...(response.examinationList ?? []),
+      ...(response.demandForecastingList ?? []),
+      ...(response.forecastingCompleteList ?? []),
+      ...(response.subscriptionList ?? []),
+      ...(response.subscriptionCompleteList ?? []),
+      ...(response.listingList ?? []),
+    ].map((item) => [item.ipoCode, item])).values()];
+    const today = new Date();
+    const start = new Date(today.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const end = new Date(today.getTime() + 45 * 86_400_000).toISOString().slice(0, 10);
+    const sourceUrl = "https://finance.naver.com/sise/ipo.naver";
+    const events: CalendarEvent[] = [];
+
+    items.forEach((item) => {
+      if (item.lcalDate) {
+        const display = calendarDate(item.lcalDate);
+        events.push({
+          id: `${item.ipoCode}:listing`,
+          ...display,
+          category: "상장",
+          title: `${item.compName} 신규 상장`,
+          description: `${item.marketType} 상장 예정`,
+          importance: 3,
+          sourceUrl,
+        });
+      }
+      if (item.poStartDate) {
+        const display = calendarDate(item.poStartDate);
+        events.push({
+          id: `${item.ipoCode}:subscription`,
+          ...display,
+          category: "공모",
+          title: `${item.compName} 일반청약`,
+          description: item.poEndDate && item.poEndDate !== item.poStartDate
+            ? `${item.poStartDate} ~ ${item.poEndDate}`
+            : item.poStartDate,
+          importance: 2,
+          sourceUrl,
+        });
+      }
+      if (item.dfStartDate) {
+        const display = calendarDate(item.dfStartDate);
+        events.push({
+          id: `${item.ipoCode}:forecast`,
+          ...display,
+          category: "공모",
+          title: `${item.compName} 수요예측`,
+          description: item.dfEndDate && item.dfEndDate !== item.dfStartDate
+            ? `${item.dfStartDate} ~ ${item.dfEndDate}`
+            : item.dfStartDate,
+          importance: 1,
+          sourceUrl,
+        });
+      }
+    });
+
+    return events
+      .filter((event) => {
+        const date = `${today.getFullYear()}-${event.date.replace(".", "-")}`;
+        return date >= start && date <= end;
+      })
+      .sort((a, b) => a.date.localeCompare(b.date) || b.importance - a.importance);
+  } catch {
+    return [];
+  }
+}
+
 export async function GET() {
   try {
-    const [snapshot, indices] = await Promise.all([buildThemes(), buildIndices()]);
+    const [snapshot, indices, calendar] = await Promise.all([buildThemes(), buildIndices(), buildCalendar()]);
     const marketStatus = snapshot.marketStatus === "OPEN"
       ? "OPEN"
       : snapshot.marketStatus === "CLOSE"
@@ -474,7 +680,7 @@ export async function GET() {
       methodology: "네이버 전체 테마의 당일 등락률 50%, 상승 종목 비율 30%, 거래대금 순위 20%를 합산해 데이터 강도를 계산합니다.",
       indices,
       themes: snapshot.themes,
-      calendar: [],
+      calendar,
       strategies: strategyDefinitions,
     };
     return NextResponse.json(payload, {

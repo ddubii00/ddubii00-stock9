@@ -14,6 +14,10 @@ export interface Stock {
   change: number;
   turnover: number;
   volume: number;
+  open: number;
+  high: number;
+  low: number;
+  previousClose: number;
   strength: number;
   theme: string;
   isLeader?: boolean;
@@ -22,9 +26,10 @@ export interface Stock {
   history: string[];
   updatedAt: string;
   sourceUrl: string;
+  limitUpTime?: string;
   zone?: {
     id: "fzone" | "sfzone" | "gold" | "swing38";
-    label: "F존" | "SF존" | "골드존" | "38스윙";
+    label: "특징 종목" | "SF존" | "골드존" | "38스윙";
     rationale: string;
   };
 }
@@ -65,9 +70,19 @@ export interface CalendarEvent {
   id: string;
   date: string;
   day: string;
-  category: "실적" | "배당" | "상장" | "경제" | "기타";
+  category: "실적" | "배당" | "상장" | "공모" | "경제" | "기타";
   title: string;
+  description: string;
   importance: 1 | 2 | 3;
+  sourceUrl: string;
+}
+
+export interface ThemeDetailData {
+  code: string;
+  name: string;
+  overview: string;
+  totalTurnover: number;
+  sourceUrl: string;
 }
 
 export interface StrategyZone {
