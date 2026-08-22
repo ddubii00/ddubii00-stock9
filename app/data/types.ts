@@ -29,6 +29,26 @@ export interface Stock {
   };
 }
 
+export interface StockChartPoint {
+  date: string;
+  close: number;
+  open: number;
+  high: number;
+  low: number;
+  volume: number;
+}
+
+export interface StockDetailData {
+  code: string;
+  name: string;
+  marketCap: number;
+  marketCapText: string;
+  high52Week: number;
+  low52Week: number;
+  chart: StockChartPoint[];
+  sourceUrl: string;
+}
+
 export interface ThemeGroup {
   id: string;
   rank: number;
