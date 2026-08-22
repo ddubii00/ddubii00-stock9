@@ -4,11 +4,11 @@ import type { LeaderData, LeadingStock } from "../../../data/types";
 export const dynamic = "force-dynamic";
 
 const NAVER_STOCK_URL = "https://stock.naver.com";
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 30;
 
 const requestHeaders = {
   Accept: "application/json",
-  Referer: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/priceTop`,
+  Referer: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/trading`,
   "User-Agent": "Mozilla/5.0 (compatible; STOCK9/1.0; market-dashboard)",
 };
 
@@ -32,7 +32,7 @@ function parseNumber(value: string | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-async function fetchRanking(orderType: "priceTop" | "searchTop"): Promise<NaverRankedStock[]> {
+async function fetchRanking(orderType: "quantTop" | "searchTop"): Promise<NaverRankedStock[]> {
   const params = new URLSearchParams({
     tradeType: "KRX",
     marketType: "ALL",
@@ -66,18 +66,18 @@ function formatUpdatedAt(value: string | undefined): string {
 
 export async function GET() {
   try {
-    const [priceTop, popularityTop] = await Promise.all([
-      fetchRanking("priceTop"),
+    const [volumeTop, popularityTop] = await Promise.all([
+      fetchRanking("quantTop"),
       fetchRanking("searchTop"),
     ]);
     const popularityRanks = new Map(popularityTop.map((stock, index) => [stock.itemcode, index + 1]));
-    const stocks = priceTop.flatMap((stock, index): LeadingStock[] => {
+    const stocks = volumeTop.flatMap((stock, index): LeadingStock[] => {
       const popularityRank = popularityRanks.get(stock.itemcode);
       if (!popularityRank) return [];
       return [{
         code: stock.itemcode,
         name: stock.itemname,
-        turnoverRank: index + 1,
+        volumeRank: index + 1,
         popularityRank,
         price: parseNumber(stock.nowPrice),
         changePrice: parseNumber(stock.prevChangePrice),
@@ -92,11 +92,11 @@ export async function GET() {
     });
     const payload: LeaderData = {
       updatedAt: formatUpdatedAt(new Date().toISOString()),
-      priceTopCount: priceTop.length,
+      volumeTopCount: volumeTop.length,
       popularityTopCount: popularityTop.length,
       intersectionCount: stocks.length,
       stocks,
-      priceTopSourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/priceTop`,
+      volumeTopSourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/trading`,
       popularitySourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/top`,
     };
     return NextResponse.json(payload, {

@@ -164,7 +164,7 @@ function StockDetail({ stock, favorite, onFavorite }: { stock: Stock; favorite: 
 function LeaderRow({ stock }: { stock: LeadingStock }) {
   return (
     <a className="leader-stock-row" href={stock.sourceUrl} target="_blank" rel="noreferrer" role="row">
-      <span className="leader-rank" role="cell">{stock.turnoverRank}</span>
+      <span className="leader-rank" role="cell">{stock.volumeRank}</span>
       <span className="leader-stock-name" role="cell"><strong>{stock.name}</strong><small>{stock.code}</small></span>
       <strong role="cell">{formatter.format(stock.price)}</strong>
       <span className={stock.changeRate > 0 ? "rise-text" : stock.changeRate < 0 ? "fall-text" : ""} role="cell"><b>{stock.changePrice > 0 ? "+" : ""}{formatter.format(stock.changePrice)}</b><small>({stock.changeRate > 0 ? "+" : ""}{stock.changeRate.toFixed(2)}%)</small></span>
@@ -182,12 +182,12 @@ function LeaderView({ data, loading, error, onRefresh }: { data: LeaderData | nu
   return (
     <div className="leaders-layout">
       <section className="leaders-head">
-        <div><span className="eyebrow">TURNOVER TOP 100 ∩ POPULAR TOP 100</span><h2>거래가 몰리고 관심도 높은 주도주</h2><p>네이버 거래대금 상위 100개와 인기 종목 100개를 동시에 만족하는 종목만 표시합니다.</p></div>
+        <div><span className="eyebrow">VOLUME TOP 30 ∩ POPULAR TOP 30</span><h2>주도주</h2><p>네이버 거래량 상위 30개와 인기 종목 30개를 동시에 만족하는 종목만 표시합니다.</p></div>
         <div className="leaders-meta"><strong>{data ? `${data.intersectionCount}종목` : "집계 중"}</strong><span>{data?.updatedAt ?? "실시간 순위 확인 중"}</span><button type="button" onClick={onRefresh} disabled={loading}>{loading ? "갱신 중" : "새로고침"}</button></div>
       </section>
       {error && <div className="data-error"><strong>갱신 지연</strong><span>{error}</span></div>}
-      <div className="leaders-source"><span>교집합은 거래대금 순위대로 정렬 · 30초 자동 갱신</span><div>{data && <><a href={data.priceTopSourceUrl} target="_blank" rel="noreferrer">거래대금 상위 원문</a><a href={data.popularitySourceUrl} target="_blank" rel="noreferrer">인기 종목 원문</a></>}</div></div>
-      <div className="leader-stock-table" role="table" aria-label="거래대금 상위와 인기 종목 교집합">
+      <div className="leaders-source"><span>교집합은 거래량 순위대로 정렬 · 30초 자동 갱신</span><div>{data && <><a href={data.volumeTopSourceUrl} target="_blank" rel="noreferrer">거래량 상위 원문</a><a href={data.popularitySourceUrl} target="_blank" rel="noreferrer">인기 종목 원문</a></>}</div></div>
+      <div className="leader-stock-table" role="table" aria-label="거래량 상위와 인기 종목 교집합">
         <div className="leader-stock-head" role="row">
           <span role="columnheader">순위</span><span role="columnheader">종목명</span><span role="columnheader">현재가</span><span role="columnheader">전일대비</span><span role="columnheader">거래량</span><span role="columnheader">거래대금</span><span role="columnheader">고가</span><span role="columnheader">저가</span><span role="columnheader">시가총액</span><span role="columnheader">인기순위</span>
         </div>

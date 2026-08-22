@@ -497,11 +497,10 @@ async function buildThemes(): Promise<ThemeSnapshot> {
     liquidityOrder.length > 1 ? 100 - index / (liquidityOrder.length - 1) * 100 : 100,
   ]));
 
-  const sorted = [...rankings].sort((a, b) => {
-    const scoreA = calculateThemeScore(a, liquidityPercentiles.get(a.code) ?? 0);
-    const scoreB = calculateThemeScore(b, liquidityPercentiles.get(b.code) ?? 0);
-    return scoreB - scoreA || parseNumber(b.changeRate) - parseNumber(a.changeRate);
-  });
+  const sorted = [...rankings].sort((a, b) => (
+    parseNumber(b.totalTradingValue) - parseNumber(a.totalTradingValue)
+    || parseNumber(b.changeRate) - parseNumber(a.changeRate)
+  ));
   const zoneSignals = await fetchZoneSignals(sorted);
 
   const themes = sorted.map((theme, index) => {
@@ -677,7 +676,7 @@ export async function GET() {
       source: "네이버페이 증권",
       themeCount: snapshot.count,
       marketStatus,
-      methodology: "네이버 전체 테마의 당일 등락률 50%, 상승 종목 비율 30%, 거래대금 순위 20%를 합산해 데이터 강도를 계산합니다.",
+      methodology: "네이버 전체 테마를 당일 거래대금이 많은 순으로 정렬합니다.",
       indices,
       themes: snapshot.themes,
       calendar,
