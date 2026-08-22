@@ -85,6 +85,32 @@ export interface ThemeDetailData {
   sourceUrl: string;
 }
 
+export interface LeadingStock {
+  code: string;
+  name: string;
+  turnoverRank: number;
+  popularityRank: number;
+  price: number;
+  changePrice: number;
+  changeRate: number;
+  volume: number;
+  turnover: number;
+  high: number;
+  low: number;
+  marketCap: number;
+  sourceUrl: string;
+}
+
+export interface LeaderData {
+  updatedAt: string;
+  priceTopCount: number;
+  popularityTopCount: number;
+  intersectionCount: number;
+  stocks: LeadingStock[];
+  priceTopSourceUrl: string;
+  popularitySourceUrl: string;
+}
+
 export interface StrategyZone {
   id: string;
   name: string;
