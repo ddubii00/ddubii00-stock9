@@ -8,7 +8,7 @@ const PAGE_SIZE = 50;
 
 const requestHeaders = {
   Accept: "application/json",
-  Referer: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/trading`,
+  Referer: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/priceTop`,
   "User-Agent": "Mozilla/5.0 (compatible; STOCK9/1.0; market-dashboard)",
 };
 
@@ -32,7 +32,7 @@ function parseNumber(value: string | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-async function fetchRanking(orderType: "quantTop" | "searchTop"): Promise<NaverRankedStock[]> {
+async function fetchRanking(orderType: "priceTop" | "searchTop"): Promise<NaverRankedStock[]> {
   const params = new URLSearchParams({
     tradeType: "KRX",
     marketType: "ALL",
@@ -66,18 +66,18 @@ function formatUpdatedAt(value: string | undefined): string {
 
 export async function GET() {
   try {
-    const [volumeTop, popularityTop] = await Promise.all([
-      fetchRanking("quantTop"),
+    const [turnoverTop, popularityTop] = await Promise.all([
+      fetchRanking("priceTop"),
       fetchRanking("searchTop"),
     ]);
     const popularityRanks = new Map(popularityTop.map((stock, index) => [stock.itemcode, index + 1]));
-    const stocks = volumeTop.flatMap((stock, index): LeadingStock[] => {
+    const stocks = turnoverTop.flatMap((stock, index): LeadingStock[] => {
       const popularityRank = popularityRanks.get(stock.itemcode);
       if (!popularityRank) return [];
       return [{
         code: stock.itemcode,
         name: stock.itemname,
-        volumeRank: index + 1,
+        turnoverRank: index + 1,
         popularityRank,
         price: parseNumber(stock.nowPrice),
         changePrice: parseNumber(stock.prevChangePrice),
@@ -89,15 +89,15 @@ export async function GET() {
         marketCap: Math.round(parseNumber(stock.marketSum) / 100_000_000),
         sourceUrl: `${NAVER_STOCK_URL}/domestic/stock/${stock.itemcode}/total`,
       }];
-    }).sort((a, b) => b.turnover - a.turnover || a.volumeRank - b.volumeRank);
+    }).sort((a, b) => b.turnover - a.turnover || a.turnoverRank - b.turnoverRank);
     const payload: LeaderData = {
       updatedAt: formatUpdatedAt(new Date().toISOString()),
-      volumeTopCount: volumeTop.length,
+      turnoverTopCount: turnoverTop.length,
       popularityTopCount: popularityTop.length,
       intersectionCount: stocks.length,
       stocks,
-      volumeTopSourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/trading`,
-      popularitySourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/top`,
+      turnoverTopSourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/priceTop`,
+      popularitySourceUrl: `${NAVER_STOCK_URL}/market/stock/kr/stocklist/searchTop`,
     };
     return NextResponse.json(payload, {
       headers: { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30" },

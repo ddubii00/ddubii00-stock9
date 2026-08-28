@@ -119,7 +119,7 @@ export interface ThemeDetailData {
 export interface LeadingStock {
   code: string;
   name: string;
-  volumeRank: number;
+  turnoverRank: number;
   popularityRank: number;
   price: number;
   changePrice: number;
@@ -134,11 +134,11 @@ export interface LeadingStock {
 
 export interface LeaderData {
   updatedAt: string;
-  volumeTopCount: number;
+  turnoverTopCount: number;
   popularityTopCount: number;
   intersectionCount: number;
   stocks: LeadingStock[];
-  volumeTopSourceUrl: string;
+  turnoverTopSourceUrl: string;
   popularitySourceUrl: string;
 }
 

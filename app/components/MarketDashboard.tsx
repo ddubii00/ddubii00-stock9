@@ -419,7 +419,7 @@ function LeaderRow({ stock, rank, onSelect }: { stock: LeadingStock; rank: numbe
   return (
     <button className="leader-stock-row" type="button" onClick={onSelect} role="row">
       <span className="leader-rank" role="cell">{rank}</span>
-      <span className="leader-stock-name" role="cell"><strong>{stock.name}</strong><small>{stock.code} · 거래량 {stock.volumeRank}위</small></span>
+      <span className="leader-stock-name" role="cell"><strong>{stock.name}</strong><small>{stock.code} · 거래대금 {stock.turnoverRank}위</small></span>
       <strong role="cell">{formatter.format(stock.price)}</strong>
       <span className={stock.changeRate > 0 ? "rise-text" : stock.changeRate < 0 ? "fall-text" : ""} role="cell"><b>{stock.changePrice > 0 ? "+" : ""}{formatter.format(stock.changePrice)}</b><small>({stock.changeRate > 0 ? "+" : ""}{stock.changeRate.toFixed(2)}%)</small></span>
       <span role="cell">{formatter.format(stock.volume)}주</span>
@@ -436,18 +436,18 @@ function LeaderView({ data, loading, error, onRefresh, onSelect }: { data: Leade
   return (
     <div className="leaders-layout">
       <section className="leaders-head">
-        <div><span className="eyebrow">VOLUME TOP 50 ∩ POPULAR TOP 50</span><h2>주도주</h2><p>네이버 거래량 상위 50개와 인기 종목 50개를 동시에 만족하는 종목만 표시합니다.</p></div>
+        <div><span className="eyebrow">TURNOVER TOP 50 ∩ POPULAR SEARCH TOP 50</span><h2>주도주</h2><p>네이버 거래대금 상위 50개와 인기검색 상위 50개를 동시에 만족하는 종목만 표시합니다.</p></div>
         <div className="leaders-meta"><strong>{data ? `${data.intersectionCount}종목` : "집계 중"}</strong><span>{data?.updatedAt ?? "실시간 순위 확인 중"}</span><button type="button" onClick={onRefresh} disabled={loading}>{loading ? "갱신 중" : "새로고침"}</button></div>
       </section>
       {error && <div className="data-error"><strong>갱신 지연</strong><span>{error}</span></div>}
-      <div className="leaders-source"><span>교집합을 거래대금이 많은 순으로 정렬 · 30초 자동 갱신</span><div>{data && <><a href={data.volumeTopSourceUrl} target="_blank" rel="noreferrer">거래량 상위 원문</a><a href={data.popularitySourceUrl} target="_blank" rel="noreferrer">인기 종목 원문</a></>}</div></div>
-      <div className="leader-stock-table" role="table" aria-label="거래량 상위와 인기 종목 교집합">
+      <div className="leaders-source"><span>거래대금·인기검색 교집합을 거래대금 순으로 정렬 · 30초 자동 갱신</span><div>{data && <><a href={data.turnoverTopSourceUrl} target="_blank" rel="noreferrer">거래대금 상위 원문</a><a href={data.popularitySourceUrl} target="_blank" rel="noreferrer">인기검색 원문</a></>}</div></div>
+      <div className="leader-stock-table" role="table" aria-label="거래대금 상위와 인기검색 상위 교집합">
         <div className="leader-stock-head" role="row">
           <span role="columnheader">순위</span><span role="columnheader">종목명</span><span role="columnheader">현재가</span><span role="columnheader">전일대비</span><span role="columnheader">거래량</span><span role="columnheader">거래대금</span><span role="columnheader">고가</span><span role="columnheader">저가</span><span role="columnheader">시가총액</span><span role="columnheader">인기순위</span>
         </div>
         {data?.stocks.map((stock, index) => <LeaderRow stock={stock} rank={index + 1} onSelect={() => onSelect(stock)} key={stock.code} />)}
         {!loading && data && !data.stocks.length && <div className="leaders-empty">현재 두 순위에 동시에 포함된 종목이 없습니다.</div>}
-        {loading && !data && <div className="leaders-empty">네이버 거래량·인기 순위 각 50개를 대조하고 있습니다.</div>}
+        {loading && !data && <div className="leaders-empty">네이버 거래대금·인기검색 순위 각 50개를 대조하고 있습니다.</div>}
       </div>
     </div>
   );
@@ -557,7 +557,7 @@ export function MarketDashboard() {
       strength: 0,
       theme: "주도주",
       signal: leader.changeRate >= 3 ? "strong" : leader.changeRate >= 0 ? "new" : "watch",
-      summary: `거래량 ${leader.volumeRank}위와 인기 ${leader.popularityRank}위를 동시에 만족한 주도주입니다.`,
+      summary: `거래대금 ${leader.turnoverRank}위와 인기검색 ${leader.popularityRank}위를 동시에 만족한 주도주입니다.`,
       history: [`거래량 ${formatter.format(leader.volume)}주 · 거래대금 ${formatter.format(leader.turnover)}억원`],
       updatedAt: leaderData?.updatedAt ?? "",
       sourceUrl: leader.sourceUrl,
