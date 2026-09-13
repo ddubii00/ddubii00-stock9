@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DashboardData, LeaderData, LeadingStock, MinuteChartData, Stock, StockChartPoint, StockDetailData, ThemeDetailData, ThemeGroup } from "../data/types";
+import { appPath } from "../services/app-path";
 import { createMarketDataProvider } from "../services/market-data";
 
 type View = "center" | "leaders" | "calendar" | "zones" | "market";
@@ -292,7 +293,7 @@ function ThemeDialog({ theme, selected, onClose, onSelect }: { theme: ThemeGroup
   const [detailError, setDetailError] = useState("");
   const stocks = [...theme.stocks].sort((a, b) => sort === "change" ? b.change - a.change : b.turnover - a.turnover);
   useEffect(() => {
-    void fetch(`/api/market/theme?code=${theme.id}`, { cache: "no-store" })
+    void fetch(appPath(`/api/market/theme?code=${theme.id}`), { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "테마 개요를 불러오지 못했습니다.");
         return response.json() as Promise<ThemeDetailData>;
@@ -334,7 +335,7 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
     document.body.style.overflow = "hidden";
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", closeOnEscape);
-    void fetch(`/api/market/stock?code=${stock.code}`, { cache: "no-store" }).then(async (response) => {
+    void fetch(appPath(`/api/market/stock?code=${stock.code}`), { cache: "no-store" }).then(async (response) => {
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "종목 분석을 불러오지 못했습니다.");
       return response.json() as Promise<StockDetailData>;
     }).then(setDetail).catch((loadError: Error) => setError(loadError.message));
@@ -343,7 +344,7 @@ function StockAnalysisDialog({ stock, onClose }: { stock: Stock; onClose: () => 
   const refreshMinute = useCallback(async () => {
     setMinuteLoading(true);
     try {
-      const response = await fetch(`/api/market/stock?code=${stock.code}&interval=${minuteInterval}`, { cache: "no-store" });
+      const response = await fetch(appPath(`/api/market/stock?code=${stock.code}&interval=${minuteInterval}`), { cache: "no-store" });
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "분봉 데이터를 불러오지 못했습니다.");
       setMinuteData(await response.json() as MinuteChartData);
       setMinuteError("");
@@ -405,7 +406,7 @@ function StockDetail({ stock, favorite, onFavorite, onOpenAnalysis }: { stock: S
   const [memo, setMemo] = useState("");
   useEffect(() => {
     queueMicrotask(() => { try { setMemo(JSON.parse(localStorage.getItem(MEMO_KEY) ?? "{}")[stock.code] ?? ""); } catch { setMemo(""); } });
-    void fetch(`/api/market/stock?code=${stock.code}`, { cache: "no-store" }).then(async (response) => {
+    void fetch(appPath(`/api/market/stock?code=${stock.code}`), { cache: "no-store" }).then(async (response) => {
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "상세 시세를 불러오지 못했습니다.");
       return response.json() as Promise<StockDetailData>;
     }).then(setDetail).catch((error: Error) => setDetailError(error.message));
@@ -517,7 +518,7 @@ export function MarketDashboard() {
   const refreshLeaders = useCallback(async () => {
     setLeaderLoading(true);
     try {
-      const response = await fetch("/api/market/leaders", { cache: "no-store" });
+      const response = await fetch(appPath("/api/market/leaders"), { cache: "no-store" });
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "주도주 순위를 불러오지 못했습니다.");
       setLeaderData(await response.json() as LeaderData);
       setLeaderError("");

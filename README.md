@@ -20,6 +20,14 @@ npm run dev
 3. 기본 실시간 데이터 연동은 환경변수 없이 동작합니다.
 4. 별도의 유료·공식 데이터 API로 교체할 때만 Vercel 환경변수에 `NEXT_PUBLIC_MARKET_API_URL`을 추가합니다.
 
+## `/stock9-7` 하위 경로 배포
+
+일반 프로덕션 서버에서는 기본적으로 `/stock9-7`을 base path로 사용하고, Vercel과 로컬 개발에서는 루트 경로를 사용합니다. 다른 하위 경로가 필요하면 빌드할 때 `NEXT_PUBLIC_BASE_PATH`를 지정합니다.
+
+```bash
+NEXT_PUBLIC_BASE_PATH=/stock9-7 npm run build
+```
+
 ## 데이터 구조
 
 기본 제공자는 내부 `/api/market` 경로를 사용합니다. 로컬의 `.env.local` 또는 Vercel 환경변수에 별도 API 기본 주소를 지정하면 `ApiMarketDataProvider`가 자동으로 선택됩니다.

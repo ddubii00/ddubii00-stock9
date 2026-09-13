@@ -1,10 +1,11 @@
 import type { DashboardData, MarketDataProvider, Stock } from "../data/types";
+import { appPath } from "./app-path";
 
 class LiveMarketDataProvider implements MarketDataProvider {
   constructor(private readonly baseUrl = "") {}
 
   async getDashboard(): Promise<DashboardData> {
-    const response = await fetch(`${this.baseUrl}/api/market`, { cache: "no-store" });
+    const response = await fetch(appPath(`${this.baseUrl}/api/market`), { cache: "no-store" });
     if (!response.ok) {
       const body = await response.json().catch(() => null) as { error?: string } | null;
       throw new Error(body?.error ?? "실시간 시장 데이터를 불러오지 못했습니다.");
